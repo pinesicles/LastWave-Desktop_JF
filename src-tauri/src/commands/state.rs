@@ -157,6 +157,7 @@ impl AppState {
         let db = Arc::new(AppDatabase::open(&app_support_dir));
         let secure = Arc::new(SecureStore::from_app_support_dir(&app_support_dir));
         crate::integrations::jellyfin::init(&secure);
+        crate::integrations::jellywave::dropped_needle::init(&secure);
 
         let auth_store = Arc::new(crate::extractor::yt_auth_store::YtAuthStore::new(
             Arc::clone(&secure),

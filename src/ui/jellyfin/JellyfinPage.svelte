@@ -19,8 +19,10 @@
   import { waveSmoothScroll } from '$src/ui/theme/smoothScroll';
   import WaveIcon from '$src/ui/theme/WaveIcon.svelte';
   import JellyfinLogin from './JellyfinLogin.svelte';
+  import RequestsTab from './RequestsTab.svelte';
+  import ServicesPanel from './ServicesPanel.svelte';
 
-  type Tab = 'songs' | 'albums' | 'artists' | 'playlists' | 'favourites';
+  type Tab = 'songs' | 'albums' | 'artists' | 'playlists' | 'favourites' | 'requests';
   type View =
     | { kind: 'root' }
     | { kind: 'album'; album: JfAlbum }
@@ -33,6 +35,7 @@
     { id: 'artists', label: 'Artists' },
     { id: 'playlists', label: 'Playlists' },
     { id: 'favourites', label: 'Favourites' },
+    { id: 'requests', label: 'Requests' },
   ];
   const PAGE = 120;
   const QUALITY_OPTIONS: ReadonlyArray<{ kbps: number; label: string }> = [
@@ -104,6 +107,8 @@
         const p = await jellyfinStore.playlists();
         if (!p) return void (failed = true);
         playlists = p;
+      } else if (which === 'requests') {
+        // loaded by RequestsTab itself
       } else {
         const p = await jellyfinStore.tracks(0, 500, true);
         if (!p) return void (failed = true);
@@ -205,6 +210,7 @@
           </label>
           <Buttons variant="danger" size="sm" onclick={() => jellyfinStore.logout()}>Unlink server</Buttons>
         </div>
+        <div class="mt-3 rounded-[12px] border border-[var(--lw-outline-soft)] p-3"><ServicesPanel /></div>
       {/if}
 
       {#if view.kind === 'root' && !query.trim()}
@@ -276,6 +282,8 @@
             <Buttons variant="primary" onclick={() => { loadedTabs[tab] = false; void loadTab(tab); }}>Try again</Buttons>
           {/snippet}
         </States>
+      {:else if tab === 'requests'}
+        <RequestsTab />
       {:else if tab === 'songs'}
         {#if songTracks.length}
           <div class="mb-3 flex gap-2">

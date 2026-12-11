@@ -1,0 +1,112 @@
+//! IPC for the JellyWave extras: Genius, DroppedNeedle, ListenBrainz loves/recommendations.
+
+use tauri::State;
+
+use crate::commands::state::AppState;
+use crate::integrations::jellywave::dropped_needle::{self as dn, DnAlbum, DnPlaylist, DnRequest, DnShelf, DnStatus};
+use crate::integrations::jellywave::genius::{self, GeniusInfo};
+use crate::integrations::jellywave::listenbrainz::{self as lb, LbRec};
+
+type CmdResult<T> = Result<T, String>;
+
+// ---- Genius ----------------------------------------------------------------------
+
+#[tauri::command]
+pub fn genius_connected(state: State<'_, AppState>) -> bool {
+    genius::token(&state.secure).is_some()
+}
+
+#[tauri::command]
+pub async fn genius_connect(state: State<'_, AppState>, token: String) -> CmdResult<()> {
+    genius::connect(&state.http, &state.secure, &token).await
+}
+
+#[tauri::command]
+pub fn genius_disconnect(state: State<'_, AppState>) {
+    genius::disconnect(&state.secure);
+}
+
+#[tauri::command]
+pub async fn genius_lookup(state: State<'_, AppState>, title: String, artist: String) -> CmdResult<Option<GeniusInfo>> {
+    Ok(genius::lookup(&state.http, &state.secure, &title, &artist).await)
+}
+
+// ---- DroppedNeedle ---------------------------------------------------------------
+
+#[tauri::command]
+pub fn dn_status() -> Option<DnStatus> {
+    dn::status()
+}
+
+#[tauri::command]
+pub async fn dn_connect(state: State<'_, AppState>, url: String, user: String, password: String) -> CmdResult<DnStatus> {
+    dn::connect(&state.http, &state.secure, &url, &user, &password).await
+}
+
+#[tauri::command]
+pub fn dn_disconnect(state: State<'_, AppState>) {
+    dn::disconnect(&state.secure);
+}
+
+#[tauri::command]
+pub async fn dn_search(state: State<'_, AppState>, query: String) -> CmdResult<Vec<DnAlbum>> {
+    dn::search_albums(&state.http, &state.secure, &query).await
+}
+
+#[tauri::command]
+pub async fn dn_discover(state: State<'_, AppState>) -> CmdResult<Vec<DnShelf>> {
+    dn::discover(&state.http, &state.secure).await
+}
+
+#[tauri::command]
+pub async fn dn_request_album(
+    state: State<'_, AppState>,
+    mbid: String,
+    title: String,
+    artist: String,
+    year: Option<i32>,
+) -> CmdResult<String> {
+    dn::request_album(&state.http, &state.secure, &mbid, &title, &artist, year).await
+}
+
+#[tauri::command]
+pub async fn dn_requests(state: State<'_, AppState>) -> CmdResult<Vec<DnRequest>> {
+    dn::my_requests(&state.http, &state.secure).await
+}
+
+#[tauri::command]
+pub async fn dn_playlists(state: State<'_, AppState>) -> CmdResult<Vec<DnPlaylist>> {
+    dn::playlists(&state.http, &state.secure).await
+}
+
+#[tauri::command]
+pub async fn dn_set_track_favorite(
+    state: State<'_, AppState>,
+    album_mbids: Vec<String>,
+    title: String,
+    favorited: bool,
+) -> CmdResult<bool> {
+    Ok(dn::set_track_favorite(&state.http, &state.secure, &album_mbids, &title, favorited).await)
+}
+
+#[tauri::command]
+pub async fn dn_cover(state: State<'_, AppState>, path: String) -> CmdResult<String> {
+    dn::cover(&state.http, &state.secure, &path).await
+}
+
+// ---- ListenBrainz extras -----------------------------------------------------------
+
+#[tauri::command]
+pub async fn lb_set_love(state: State<'_, AppState>, artist: String, title: String, loved: bool) -> CmdResult<bool> {
+    Ok(lb::set_love(&state.http, &state.prefs, &artist, &title, loved).await)
+}
+
+#[tauri::command]
+pub async fn lb_loved_tracks(state: State<'_, AppState>) -> CmdResult<Option<Vec<(String, String)>>> {
+    Ok(lb::loved_tracks(&state.http, &state.prefs).await)
+}
+
+#[tauri::command]
+pub async fn lb_recommendations(state: State<'_, AppState>, count: Option<u32>) -> CmdResult<Vec<LbRec>> {
+    Ok(lb::recommendations(&state.http, &state.prefs, count.unwrap_or(24).clamp(1, 100)).await)
+}
