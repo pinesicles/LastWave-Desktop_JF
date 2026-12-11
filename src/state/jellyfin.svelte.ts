@@ -187,6 +187,30 @@ class JellyfinStore {
   setFavorite(itemId: string, favorite: boolean) {
     return ipcInvoke('jf_set_favorite', { itemId, favorite });
   }
+  createPlaylist(name: string, itemIds: string[] = []) {
+    return ipcInvoke<string>('jf_create_playlist', { name, itemIds });
+  }
+  addToPlaylist(playlistId: string, itemIds: string[]) {
+    return ipcInvoke('jf_add_to_playlist', { playlistId, itemIds });
+  }
+  removeFromPlaylist(playlistId: string, entryIds: string[]) {
+    return ipcInvoke('jf_remove_from_playlist', { playlistId, entryIds });
+  }
+  moveInPlaylist(playlistId: string, entryId: string, newIndex: number) {
+    return ipcInvoke('jf_move_in_playlist', { playlistId, entryId, newIndex });
+  }
+  renamePlaylist(playlistId: string, name: string) {
+    return ipcInvoke('jf_rename_playlist', { playlistId, name });
+  }
+  deleteItem(itemId: string) {
+    return ipcInvoke('jf_delete_item', { itemId });
+  }
+  similarAlbums(albumId: string) {
+    return ipcInvoke<JfAlbum[]>('jf_similar_albums', { albumId, limit: 12 });
+  }
+  similarArtists(artistId: string) {
+    return ipcInvoke<JfArtist[]>('jf_similar_artists', { artistId, limit: 12 });
+  }
 }
 
 export const jellyfinStore = new JellyfinStore();

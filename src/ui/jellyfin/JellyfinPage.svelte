@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { libraryStore } from '$src/state/library.svelte';
+  import { playerStore } from '$src/state/player.svelte';
   import { playTrackNow } from '$src/app/trackActions';
   import {
     jellyfinStore,
@@ -69,6 +71,81 @@
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   let showAccount = $state(false);
 
+  let newName = $state('');
+  let renaming = $state(false);
+  let renameValue = $state('');
+  let pick = $state('');
+  let similar = $state<JfAlbum[]>([]);
+  let similarArtists = $state<JfArtist[]>([]);
+  let favFlags = $state<Record<string, boolean>>({});
+
+  const ids = (list: JfTrack[]) => list.map((t) => t.videoId);
+
+  async function reloadPlaylists() {
+    playlists = (await jellyfinStore.playlists()) ?? playlists;
+  }
+
+  async function createPlaylist(initial: string[] = []) {
+    const name = newName.trim();
+    if (!name) return;
+    const id = await jellyfinStore.createPlaylist(name, initial);
+    if (id) newName = '';
+    await reloadPlaylists();
+  }
+
+  async function saveQueueAsPlaylist() {
+    const queued = playerStore.queue.filter((t) => t.videoId?.startsWith('jf:')).map((t) => t.videoId as string);
+    if (!queued.length || !newName.trim()) return;
+    await createPlaylist(queued);
+  }
+
+  async function addDetailToPlaylist() {
+    if (!pick || !detailTracks.length) return;
+    await jellyfinStore.addToPlaylist(pick, ids(detailTracks));
+    pick = '';
+    await reloadPlaylists();
+  }
+
+  async function removeFromOpenPlaylist(track: Track) {
+    if (view.kind !== 'playlist') return;
+    const entry = detailTracks.find((t) => t.videoId === track.videoId);
+    if (!entry?.playlistItemId) return;
+    await jellyfinStore.removeFromPlaylist(view.playlist.id, [entry.playlistItemId]);
+    detailTracks = detailTracks.filter((t) => t.playlistItemId !== entry.playlistItemId);
+  }
+
+  async function renameOpenPlaylist() {
+    if (view.kind !== 'playlist' || !renameValue.trim()) return;
+    const name = renameValue.trim();
+    await jellyfinStore.renamePlaylist(view.playlist.id, name);
+    view = { kind: 'playlist', playlist: { ...view.playlist, name } };
+    renaming = false;
+    await reloadPlaylists();
+  }
+
+  async function deleteOpenPlaylist() {
+    if (view.kind !== 'playlist') return;
+    await jellyfinStore.deleteItem(view.playlist.id);
+    view = { kind: 'root' };
+    await reloadPlaylists();
+  }
+
+  async function toggleFavourite(id: string, current: boolean) {
+    favFlags[id] = !current;
+    await jellyfinStore.setFavorite(id, !current);
+  }
+
+  /** Server favourites show as hearts everywhere in the app. */
+  async function syncFavouriteHearts() {
+    const page = await jellyfinStore.tracks(0, 500, true);
+    if (!page) return;
+    const mapped = page.items.map(jfToTrack);
+    libraryStore.upsertTracks(mapped);
+    const have = new Set(libraryStore.likedIds);
+    const fresh = mapped.map((t) => t.id).filter((id) => !have.has(id));
+    if (fresh.length) libraryStore.likedIds = [...fresh, ...libraryStore.likedIds];
+  }
+
   const songTracks = $derived(songs.map(jfToTrack));
   const favTracks = $derived(favourites.map(jfToTrack));
   const detailList = $derived(detailTracks.map(jfToTrack));
@@ -76,6 +153,7 @@
 
   onMount(async () => {
     await jellyfinStore.refresh();
+    if (jellyfinStore.linked) void syncFavouriteHearts();
   });
 
   $effect(() => {
@@ -136,10 +214,15 @@
     view = next;
     detailTracks = [];
     detailAlbums = [];
+    similar = [];
+    similarArtists = [];
+    renaming = false;
+    pick = '';
     detailLoading = true;
     try {
       if (next.kind === 'album') {
         detailTracks = (await jellyfinStore.albumTracks(next.album.id)) ?? [];
+        similar = (await jellyfinStore.similarAlbums(next.album.id)) ?? [];
       } else if (next.kind === 'playlist') {
         detailTracks = (await jellyfinStore.playlistTracks(next.playlist.id)) ?? [];
       } else if (next.kind === 'artist') {
@@ -149,6 +232,7 @@
         ]);
         detailTracks = top ?? [];
         detailAlbums = alb ?? [];
+        similarArtists = (await jellyfinStore.similarArtists(next.artist.id)) ?? [];
       }
     } finally {
       detailLoading = false;
@@ -261,7 +345,29 @@
             <div class="mt-2 flex gap-2">
               <Buttons variant="primary" size="sm" onclick={() => playAll(detailList)}><WaveIcon name="play" size={14} /> Play</Buttons>
               <Buttons size="sm" onclick={() => playAll(detailList, true)}><WaveIcon name="shuffle" size={14} /> Shuffle</Buttons>
+              {#if view.kind === 'album' || view.kind === 'artist'}
+                {@const entity = view.kind === 'album' ? view.album : view.artist}
+                {@const fav = favFlags[entity.id] ?? entity.isFavorite}
+                <Buttons size="sm" variant={fav ? 'primary' : 'secondary'} tooltip={fav ? 'Remove favourite' : 'Favourite'} onclick={() => toggleFavourite(entity.id, fav)}>
+                  <WaveIcon name="heart" size={14} />
+                </Buttons>
+              {/if}
+              {#if view.kind === 'playlist'}
+                <Buttons size="sm" onclick={() => { renaming = !renaming; renameValue = view.kind === 'playlist' ? view.playlist.name : ''; }}><WaveIcon name="edit" size={14} /> Rename</Buttons>
+                <Buttons size="sm" variant="danger" onclick={deleteOpenPlaylist}>Delete</Buttons>
+              {:else if view.kind === 'album' && playlists.length}
+                <select class="rounded-[8px] border border-[var(--lw-outline)] bg-transparent px-2 text-[12.5px]" bind:value={pick} onchange={addDetailToPlaylist}>
+                  <option value="">Add to playlist…</option>
+                  {#each playlists as pl (pl.id)}<option value={pl.id}>{pl.name}</option>{/each}
+                </select>
+              {/if}
             </div>
+            {#if renaming}
+              <form class="mt-2 flex gap-2" onsubmit={(e) => { e.preventDefault(); void renameOpenPlaylist(); }}>
+                <Input bind:value={renameValue} ariaLabel="Playlist name" class="w-[240px]" />
+                <Buttons size="sm" variant="primary" type="submit">Save</Buttons>
+              </form>
+            {/if}
           </div>
         </div>
         {#if detailLoading}
@@ -269,11 +375,24 @@
         {:else}
           {#if detailList.length}
             {#if view.kind === 'artist'}<h3 class="mb-2 text-[13px] font-semibold">Popular</h3>{/if}
-            <DesktopTable tracks={detailList} showAlbum={view.kind !== 'album'} />
+            <DesktopTable
+              tracks={detailList}
+              showAlbum={view.kind !== 'album'}
+              removeLabel={view.kind === 'playlist' ? 'Remove from playlist' : undefined}
+              onRemove={view.kind === 'playlist' ? (t) => void removeFromOpenPlaylist(t) : undefined}
+            />
           {/if}
           {#if view.kind === 'artist' && detailAlbums.length}
             <h3 class="mt-6 mb-2 text-[13px] font-semibold">Albums</h3>
             {@render albumGrid(detailAlbums)}
+          {/if}
+          {#if view.kind === 'artist' && similarArtists.length}
+            <h3 class="mt-6 mb-2 text-[13px] font-semibold">Similar artists</h3>
+            {@render artistGrid(similarArtists)}
+          {/if}
+          {#if view.kind === 'album' && similar.length}
+            <h3 class="mt-6 mb-2 text-[13px] font-semibold">More like this</h3>
+            {@render albumGrid(similar)}
           {/if}
         {/if}
       {:else if failed}
@@ -302,6 +421,11 @@
         {@render artistGrid(artists)}
         {@render more(artists.length < artistsTotal, () => loadTab('artists', true))}
       {:else if tab === 'playlists'}
+        <form class="mb-4 flex flex-wrap gap-2" onsubmit={(e) => { e.preventDefault(); void createPlaylist(); }}>
+          <Input bind:value={newName} placeholder="New playlist name" ariaLabel="New playlist name" class="w-[260px]" />
+          <Buttons type="submit" disabled={!newName.trim()}>Create</Buttons>
+          <Buttons disabled={!newName.trim()} onclick={saveQueueAsPlaylist}>Save current queue</Buttons>
+        </form>
         <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
           {#each playlists as pl (pl.id)}
             <button type="button" onclick={() => open({ kind: 'playlist', playlist: pl })} class="lw-card-skip cursor-pointer rounded-[12px] p-1.5 text-left transition-colors hover:bg-[var(--lw-wash-hover)]">

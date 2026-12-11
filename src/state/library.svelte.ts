@@ -1,3 +1,4 @@
+import { jellyfinStore } from '$src/state/jellyfin.svelte';
 import { invoke } from '@tauri-apps/api/core';
 import { ipcInvoke, ipcInvokeOrThrow, isTauriRuntime } from '$src/lib/ipc';
 import type { PlaylistImportPreview } from '$src/ui/collections/playlistTransfer';
@@ -565,6 +566,8 @@ class LibraryStore {
     const track = candidate ? this.trackWithMetadata(candidate) : undefined;
     const key = track ? storedTrackKey(track) : null;
     const wantLiked = !this.isLiked(trackId, track);
+    // JellyWave: favourites of Jellyfin songs live on the server too, so every device sees them.
+    if (track?.videoId?.startsWith('jf:')) void jellyfinStore.setFavorite(track.videoId, wantLiked);
 
     if (wantLiked) {
       const alreadyLocal =
