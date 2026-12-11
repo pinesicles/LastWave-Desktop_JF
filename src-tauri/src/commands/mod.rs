@@ -3,6 +3,7 @@
 pub mod companion;
 pub mod extractor;
 pub mod integrations;
+pub mod jellyfin;
 pub mod library;
 pub mod player;
 pub mod plugins;

@@ -5163,6 +5163,10 @@ impl PlaybackService {
     }
 
     fn local_stream(&self, track: &PlayableTrack) -> Option<ResolvedStream> {
+        // JellyWave: `jf:<id>` tracks stream from the linked Jellyfin server.
+        if let Some(stream) = crate::integrations::jellyfin::resolved_stream_for(track) {
+            return Some(stream);
+        }
         let path = if !track.playback_url.is_empty() && std::path::Path::new(&track.playback_url).exists()
         {
             Some(track.playback_url.clone())
