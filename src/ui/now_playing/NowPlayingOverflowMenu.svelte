@@ -9,7 +9,6 @@
     LYRICS_TRANSLATION_OPTIONS,
     lyricsSourceToProviderId,
   } from '$src/state/features.svelte';
-  import { playerStore } from '$src/state/player.svelte';
   import { musicVideoStore } from '$src/state/musicVideo.svelte';
   import { settingsStore, VIDEO_QUALITY_OPTIONS } from '$src/state/settings.svelte';
   import { formatVideoQualityLabel } from '$src/state/videoQuality';

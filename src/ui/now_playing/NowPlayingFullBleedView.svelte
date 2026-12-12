@@ -3,7 +3,6 @@
   import KaraokeLyricsView from '$src/features/lyrics/KaraokeLyricsView.svelte';
   import { featuresStore } from '$src/state/features.svelte';
   import { musicVideoStore } from '$src/state/musicVideo.svelte';
-  import { playerStore } from '$src/state/player.svelte';
   import { settingsStore } from '$src/state/settings.svelte';
   import AmbientStage from '$src/ui/components/AmbientStage.svelte';
   import AnimatedArtworkVideo from '$src/ui/components/AnimatedArtworkVideo.svelte';
