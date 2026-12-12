@@ -255,6 +255,15 @@ pub async fn album_tracks(http: &Client, s: &JfSession, album_id: &str) -> Resul
     get_items(http, s, with_query(url(&s.server_url, &["Items"])?, &q)).await
 }
 
+pub async fn items_by_ids(http: &Client, s: &JfSession, ids: &[String]) -> Result<RawItemsResult, String> {
+    let q = vec![
+        user_q(s),
+        ("ids", ids.join(",")),
+        ("fields", ITEM_FIELDS.into()),
+    ];
+    get_items(http, s, with_query(url(&s.server_url, &["Items"])?, &q)).await
+}
+
 pub async fn playlists(http: &Client, s: &JfSession) -> Result<RawItemsResult, String> {
     let q = vec![
         user_q(s),

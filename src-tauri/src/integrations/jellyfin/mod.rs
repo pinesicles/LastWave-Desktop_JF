@@ -9,6 +9,7 @@
 //! `PlaybackService::local_stream`, the command registrations and the module declarations.
 
 pub mod client;
+pub mod connect;
 pub mod models;
 
 use std::collections::HashMap;

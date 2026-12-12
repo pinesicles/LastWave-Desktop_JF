@@ -166,3 +166,55 @@ pub async fn jf_set_leftovers(playlist_id: String, items: Vec<Leftover>) -> CmdR
     let s = jf::require_session()?;
     leftovers::save(jf::http(), &s, jf::plain_id(&playlist_id), &items).await
 }
+
+// ---- Jelly Connect ------------------------------------------------------------------------
+
+use crate::integrations::jellyfin::connect::{self, ConnectSession};
+
+#[tauri::command]
+pub fn jf_connect_start(app: tauri::AppHandle) {
+    connect::start(app);
+}
+
+#[tauri::command]
+pub fn jf_connect_watch(on: bool) {
+    connect::set_watch(on);
+}
+
+#[tauri::command]
+pub async fn jf_connect_sessions() -> CmdResult<Vec<ConnectSession>> {
+    connect::sessions_now().await
+}
+
+#[tauri::command]
+pub async fn jf_connect_control(session_id: String, action: String, position_ms: Option<i64>) -> CmdResult<()> {
+    connect::control(&session_id, &action, position_ms).await
+}
+
+#[tauri::command]
+pub async fn jf_connect_play(
+    session_id: String,
+    item_ids: Vec<String>,
+    start_index: Option<i32>,
+    position_ms: Option<i64>,
+    mode: Option<String>,
+) -> CmdResult<()> {
+    connect::play_on(
+        &session_id,
+        &item_ids,
+        start_index.unwrap_or(0),
+        position_ms.unwrap_or(0),
+        mode.as_deref().unwrap_or("PlayNow"),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn jf_connect_report(kind: String, item_id: String, position_ms: i64, paused: bool) -> CmdResult<()> {
+    connect::report(&kind, &item_id, position_ms, paused).await
+}
+
+#[tauri::command]
+pub async fn jf_tracks_by_ids(ids: Vec<String>) -> CmdResult<Vec<jf::JfTrackDto>> {
+    connect::tracks_by_ids(&ids).await
+}
