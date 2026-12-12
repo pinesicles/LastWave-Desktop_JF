@@ -104,7 +104,7 @@
       title={isYoutube ? 'No YouTube Music liked songs' : 'No local liked songs yet'}
       description={isYoutube
         ? (settingsStore.ytConnected
-            ? 'Songs you like on YouTube Music or in LastWave while connected will appear here.'
+            ? 'Songs you like on YouTube Music or in JellyWave while connected will appear here.'
             : 'Connect your YouTube Music account in Settings to view and sync YT liked songs.')
         : 'Tap the heart icon on any track to save it here.'}
     />

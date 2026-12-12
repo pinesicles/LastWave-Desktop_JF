@@ -1,7 +1,7 @@
 [package]
 name = "lastwave"
 version = "3.1.0"
-description = "LastWave Desktop"
+description = "JellyWave Desktop"
 authors = ["Clash-Projects"]
 edition = "2021"
 

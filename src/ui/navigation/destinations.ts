@@ -12,6 +12,7 @@ export interface NavDestination {
 export const NAV_DESTINATIONS: NavDestination[] = [
   { id: 'home', route: '/home', labelKey: 'navHome', fallbackLabel: 'Home', icon: 'home', group: 'listen' },
   { id: 'stats', route: '/stats', labelKey: 'navStats', fallbackLabel: 'Stats', icon: 'stats', group: 'listen' },
+  { id: 'dj', route: '/dj', labelKey: 'navDj', fallbackLabel: 'DJ', icon: 'sparkles', group: 'listen' },
   { id: 'search', route: '/search', labelKey: 'navSearch', fallbackLabel: 'Search', icon: 'search', group: 'listen' },
 
   { id: 'podcasts', route: '/podcasts', labelKey: 'navPodcasts', fallbackLabel: 'Podcasts', icon: 'podcast', group: 'collection' },

@@ -815,3 +815,37 @@ pub async fn sync(http: &Client) -> Result<SyncReport, String> {
     }
     Ok(SyncReport { devices, pushed: true })
 }
+
+// ---- history queries for the DJ -------------------------------------------------------------------
+
+/// Plays between two times (epoch ms), oldest first, from every device.
+pub fn plays_between(from: i64, to: i64) -> Vec<Ev> {
+    with(|st| view(st).events.into_iter().filter(|e| e.ts >= from && e.ts < to).collect())
+}
+
+pub fn first_play_ts() -> Option<i64> {
+    with(|st| view(st).events.first().map(|e| e.ts))
+}
+
+/// What not to repeat: `recent` = played in the last 6 hours or skipped in the last 4 days; `heard` = ever played.
+pub struct Seen {
+    pub recent: HashSet<String>,
+    pub heard: HashSet<String>,
+}
+
+pub fn seen() -> Seen {
+    let now = now_ms();
+    with(|st| {
+        let v = view(st);
+        let mut recent = HashSet::new();
+        let mut heard = HashSet::new();
+        for e in &v.events {
+            heard.insert(e.key.clone());
+            let age = now - e.ts;
+            if (e.outcome >= 1 && age < 6 * 3_600_000) || (e.outcome == 0 && !e.returned && age < 4 * 86_400_000) {
+                recent.insert(e.key.clone());
+            }
+        }
+        Seen { recent, heard }
+    })
+}

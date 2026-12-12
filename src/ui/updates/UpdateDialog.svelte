@@ -246,7 +246,7 @@
         </div>
       {/if}
     {:else}
-      <h1 id="update-title" class="text-[18px] font-bold">LastWave is up to date</h1>
+      <h1 id="update-title" class="text-[18px] font-bold">JellyWave is up to date</h1>
       <p class="mt-2 text-[13px] text-[var(--lw-text-secondary)]">
         You're on the latest version{currentVersion ? `, v${currentVersion}` : ''}.
       </p>

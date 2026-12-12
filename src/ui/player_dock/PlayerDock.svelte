@@ -11,6 +11,7 @@
   import { settingsStore } from '$src/state/settings.svelte';
   import Artwork from '$src/ui/components/Artwork.svelte';
   import ConnectButton from './ConnectButton.svelte';
+  import { djStore } from '$src/state/dj.svelte';
   import Buttons from '$src/ui/components/Buttons.svelte';
   import Input from '$src/ui/components/Input.svelte';
   import WaveSlider from '$src/ui/components/WaveSlider.svelte';
@@ -508,6 +509,17 @@
     </div>
 
     <ConnectButton />
+
+    <button
+      type="button"
+      class="dock-glyph dock-press"
+      onclick={() => router.navigate(router.path === '/dj' ? '/home' : '/dj')}
+      use:waveTooltip={djStore.active ? 'DJ is on' : 'DJ'}
+      aria-label="DJ"
+      aria-pressed={djStore.active}
+    >
+      <WaveIcon name="radio" size={15} />
+    </button>
 
     <button
       type="button"

@@ -301,3 +301,40 @@ pub fn taste_learned() -> Learned {
 pub async fn taste_sync(state: State<'_, AppState>) -> CmdResult<SyncReport> {
     taste::sync(&state.http).await
 }
+
+// ---- DJ -------------------------------------------------------------------------------------------
+
+use crate::integrations::jellywave::dj::{self, DjSet, Request as DjRequest};
+
+#[tauri::command]
+pub async fn dj_parse(state: State<'_, AppState>, text: String) -> CmdResult<DjRequest> {
+    Ok(dj::parse(&state.http, &text).await)
+}
+
+#[tauri::command]
+pub async fn dj_plan(
+    state: State<'_, AppState>,
+    request: DjRequest,
+    queue_keys: Vec<String>,
+    avoid_tags: Vec<String>,
+    size: Option<usize>,
+    intro: Option<bool>,
+) -> CmdResult<DjSet> {
+    let avoid: std::collections::HashSet<String> = avoid_tags.into_iter().collect();
+    dj::plan(&state.http, &request, &queue_keys, &avoid, size.unwrap_or(6), intro.unwrap_or(true)).await
+}
+
+#[tauri::command]
+pub async fn dj_genre_chips(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
+    Ok(dj::genre_chips(&state.http).await)
+}
+
+#[tauri::command]
+pub fn dj_moods() -> Vec<String> {
+    dj::mood_names()
+}
+
+#[tauri::command]
+pub fn dj_learn_mood(mood: String, genres: Vec<String>, delta: f32, artist: Option<String>, title: Option<String>) {
+    dj::learn_mood(&mood, &genres, delta, artist.as_deref(), title.as_deref());
+}

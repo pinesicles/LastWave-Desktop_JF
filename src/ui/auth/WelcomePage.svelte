@@ -28,7 +28,7 @@
       </div>
 
       <h1 class="mt-5 text-[22px] font-bold tracking-[-0.4px] text-[var(--lw-text-primary)]">
-        LastWave Desktop
+        JellyWave Desktop
       </h1>
       <p class="mt-2 text-[13px] leading-[1.45] text-[var(--lw-text-secondary)]">
         Audiophile playback with lossless signal paths, 15-band EQ, synced word-by-word lyrics, and plugins.
@@ -50,7 +50,7 @@
       </div>
 
       <div class="mt-6 flex flex-col gap-2">
-        <Buttons variant="primary" class="w-full" onclick={onComplete}>Open LastWave</Buttons>
+        <Buttons variant="primary" class="w-full" onclick={onComplete}>Open JellyWave</Buttons>
         <Buttons variant="secondary" class="w-full" onclick={onComplete}>Continue as Guest</Buttons>
       </div>
 

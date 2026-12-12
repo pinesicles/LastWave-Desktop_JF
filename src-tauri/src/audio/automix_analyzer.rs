@@ -837,7 +837,7 @@ impl MpvDeckHandle {
             };
 
             set_prop("vo", "null");
-            set_prop("title", "LastWave Analysis");
+            set_prop("title", "JellyWave Analysis");
             set_prop("cache", "no");
             set_prop("demuxer-max-bytes", &(4 * 1024 * 1024).to_string());
 

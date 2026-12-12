@@ -7,6 +7,7 @@
   const loadSupportPages = once(() => import('$src/ui/misc/SupportPages.svelte'));
   const loadPodcastsPage = once(() => import('$src/ui/podcasts/PodcastsPage.svelte'));
   const loadJellyfinPage = once(() => import('$src/ui/jellyfin/JellyfinPage.svelte'));
+  const loadDjPage = once(() => import('$src/ui/dj/DjPage.svelte'));
   const loadSettingsPage = once(() => import('$src/ui/settings/SettingsPage.svelte'));
   const loadStatsPage = once(() => import('$src/ui/stats/StatsPage.svelte'));
   const loadStorePage = once(() => import('$src/ui/store/StorePage.svelte'));
@@ -89,6 +90,7 @@
           !router.matches('/genre') &&
           router.path !== '/podcasts' &&
           router.path !== '/jellyfin' &&
+          router.path !== '/dj' &&
           router.path !== '/library' &&
           router.path !== '/playlists' &&
           !router.matches('/playlist') &&
@@ -254,6 +256,8 @@
               <GenresPage />
             {:else if router.matches('/genre')}
               <GenreDetailPage genreId={router.segment(1)} />
+            {:else if router.path === '/dj'}
+              {#await loadDjPage() then { default: DjPage }}<DjPage />{/await}
             {:else if router.path === '/jellyfin'}
               {#await loadJellyfinPage() then { default: JellyfinPage }}<JellyfinPage />{/await}
             {:else if router.path === '/podcasts'}

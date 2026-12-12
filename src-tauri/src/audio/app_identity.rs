@@ -54,7 +54,7 @@ pub fn install(support_dir: &std::path::Path) {
             let bytes = std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
             let _ = RegSetValueExW(key, &HSTRING::from(name), 0, REG_SZ, Some(bytes));
         };
-        set("DisplayName", "LastWave");
+        set("DisplayName", "JellyWave");
         set("IconUri", &icon.to_string_lossy());
         let _ = RegCloseKey(key);
     }
@@ -106,7 +106,7 @@ fn ensure_start_menu_shortcut() {
             if let Some(dir) = exe.parent() {
                 link.SetWorkingDirectory(&HSTRING::from(dir))?;
             }
-            link.SetDescription(&HSTRING::from("LastWave"))?;
+            link.SetDescription(&HSTRING::from("JellyWave"))?;
             // The shell only accepts the ID as VT_LPWSTR; PROPVARIANT::from(&str) is a BSTR.
             let mut id = PROPVARIANT::default();
             PropVariantChangeType(&mut id, &PROPVARIANT::from(APP_USER_MODEL_ID), PVCHF_DEFAULT, VT_LPWSTR)?;

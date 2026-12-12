@@ -643,10 +643,10 @@
               <div class="rounded-[10px] border border-[var(--lw-outline-soft)] bg-[var(--lw-surface-raised)]/60 p-3.5 text-[12px] leading-relaxed text-[var(--lw-text-secondary)]">
                 <div class="flex items-center gap-1.5 font-semibold text-[var(--lw-text-primary)]">
                   <WaveIcon name="info" size={14} class="text-[var(--lw-text-secondary)]" />
-                  <span>Why does LastWave lag on some PCs?</span>
+                  <span>Why does JellyWave lag on some PCs?</span>
                 </div>
                 <p class="mt-1.5">
-                  Integrated graphics (like Intel HD Graphics 3000) and dual-core processors share system RAM and have limited video decode bandwidth. LastWave normally runs looping video covers, multi-pass window blur shaders, and high-frequency text animations simultaneously.
+                  Integrated graphics (like Intel HD Graphics 3000) and dual-core processors share system RAM and have limited video decode bandwidth. JellyWave normally runs looping video covers, multi-pass window blur shaders, and high-frequency text animations simultaneously.
                 </p>
                 <p class="mt-2">
                   Performance Mode pauses these visual-heavy tasks without affecting sound quality — ensuring smooth 60fps window scrolling and zero playback stutter.
@@ -924,7 +924,7 @@
           <div class="min-w-0 flex-1">
             <div class="text-[13.5px] font-semibold">{audioCopy.mediaControlsTitle}</div>
             <div class="text-[12px] text-[var(--lw-text-secondary)]">
-              Show LastWave on the lock screen and enable system media controls
+              Show JellyWave on the lock screen and enable system media controls
             </div>
           </div>
           <Switch
@@ -2158,12 +2158,12 @@
   {:else}
     <!-- About: version & updates, then project and community links, then credits -->
     <div id="settings-group-about.main" class="lw-settings-group" data-spotlight={highlightId === 'about.main'}>
-      {@render groupHeader('About LastWave', 'Version, updates and project links')}
+      {@render groupHeader('About JellyWave', 'Version, updates and project links')}
       <div class="lw-settings-group-body space-y-5">
         <!-- Version & updates -->
         <div class="flex flex-wrap items-center gap-3">
           <div class="min-w-0 flex-1">
-            <div class="text-[14px] font-semibold">LastWave Desktop</div>
+            <div class="text-[14px] font-semibold">JellyWave Desktop</div>
             <div class="text-[12px] text-[var(--lw-text-secondary)] tabular-nums">
               Version {appVersion || '—'}
               {#if windowState.availableUpdate}
@@ -2191,7 +2191,7 @@
           {/if}
         </div>
         <p class="-mt-2 text-[11.5px] text-[var(--lw-text-tertiary)]">
-          LastWave checks GitHub for a new release each time it starts and offers to install it.
+          JellyWave checks GitHub for a new release each time it starts and offers to install it.
         </p>
 
         <!-- Project -->

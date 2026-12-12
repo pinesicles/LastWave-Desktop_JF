@@ -78,7 +78,7 @@
     if (title && artist) {
       document.title = `${title} - ${artist}`;
     } else {
-      document.title = title || artist || 'LastWave';
+      document.title = title || artist || 'JellyWave';
     }
   });
 

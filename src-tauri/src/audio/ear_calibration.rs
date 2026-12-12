@@ -831,7 +831,7 @@ impl EarCalibrationService {
         }
         let deck = self.deck_factory.create(DeckConfig {
             role: "ear_calibration",
-            title: "LastWave Ear Calibration",
+            title: "JellyWave Ear Calibration",
             buffer_bytes: 512 * 1024,
             demuxer_max_bytes: "2MiB",
             demuxer_max_back_bytes: "0",

@@ -373,7 +373,7 @@ mod linux_dbus {
 
         #[zbus(property)]
         async fn identity(&self) -> &'static str {
-            "LastWave"
+            "JellyWave"
         }
 
         #[zbus(property)]

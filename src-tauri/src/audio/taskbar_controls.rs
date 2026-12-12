@@ -15,7 +15,7 @@ pub fn format_window_title(snap: &PlayerSnapshot) -> String {
             let title = track.title.trim();
             let artist = track.artist.trim();
             if title.is_empty() && artist.is_empty() {
-                "LastWave".to_string()
+                "JellyWave".to_string()
             } else if artist.is_empty() {
                 title.to_string()
             } else if title.is_empty() {
@@ -24,7 +24,7 @@ pub fn format_window_title(snap: &PlayerSnapshot) -> String {
                 format!("{title} - {artist}")
             }
         }
-        None => "LastWave".to_string(),
+        None => "JellyWave".to_string(),
     }
 }
 
@@ -610,7 +610,7 @@ mod tests {
     #[test]
     fn formats_window_title_from_snapshot() {
         let mut snap = PlayerSnapshot::default();
-        assert_eq!(format_window_title(&snap), "LastWave");
+        assert_eq!(format_window_title(&snap), "JellyWave");
 
         snap.current = Some(PlayableTrack::new("Bohemian Rhapsody", "Queen"));
         assert_eq!(format_window_title(&snap), "Bohemian Rhapsody - Queen");

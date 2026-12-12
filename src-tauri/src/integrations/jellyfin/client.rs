@@ -348,6 +348,73 @@ pub async fn random_songs(
 }
 
 /// `kind` is "Albums" or "Artists".
+/// What the DJ asks the library for: random songs filtered by genre, year, artist, favourites or never-played.
+#[derive(Default, Clone)]
+pub struct DjQuery {
+    pub genres: Vec<String>,
+    pub years: Vec<i32>,
+    pub artist_ids: Vec<String>,
+    pub favourites_only: bool,
+    pub unplayed_only: bool,
+    pub limit: i32,
+}
+
+pub async fn dj_songs(http: &Client, s: &JfSession, d: &DjQuery) -> Result<RawItemsResult, String> {
+    let mut q = vec![
+        user_q(s),
+        ("includeItemTypes", "Audio".into()),
+        ("recursive", "true".into()),
+        ("sortBy", "Random".into()),
+        ("fields", ITEM_FIELDS.into()),
+        ("limit", d.limit.max(1).to_string()),
+    ];
+    if !d.genres.is_empty() {
+        q.push(("genres", d.genres.join("|")));
+    }
+    if !d.years.is_empty() {
+        q.push(("years", d.years.iter().map(i32::to_string).collect::<Vec<_>>().join(",")));
+    }
+    if !d.artist_ids.is_empty() {
+        q.push(("artistIds", d.artist_ids.join(",")));
+    }
+    let mut filters = Vec::new();
+    if d.favourites_only {
+        filters.push("IsFavorite");
+    }
+    if d.unplayed_only {
+        filters.push("IsUnplayed");
+    }
+    if !filters.is_empty() {
+        q.push(("filters", filters.join(",")));
+    }
+    get_items(http, s, with_query(url(&s.server_url, &["Items"])?, &q)).await
+}
+
+pub async fn search_songs(http: &Client, s: &JfSession, term: &str, limit: i32) -> Result<RawItemsResult, String> {
+    let q = vec![
+        user_q(s),
+        ("searchTerm", term.into()),
+        ("includeItemTypes", "Audio".into()),
+        ("recursive", "true".into()),
+        ("fields", ITEM_FIELDS.into()),
+        ("limit", limit.to_string()),
+    ];
+    get_items(http, s, with_query(url(&s.server_url, &["Items"])?, &q)).await
+}
+
+/// The best-matching artist for a name, if the library has one.
+pub async fn find_artist(http: &Client, s: &JfSession, name: &str) -> Result<Option<RawItem>, String> {
+    let q = vec![user_q(s), ("searchTerm", name.into()), ("limit", "5".into())];
+    let r = get_items(http, s, with_query(url(&s.server_url, &["Artists"])?, &q)).await?;
+    let want = name.to_lowercase();
+    let mut items = r.items;
+    let exact = items.iter().position(|i| i.name.as_deref().map(|n| n.to_lowercase() == want).unwrap_or(false));
+    Ok(match exact {
+        Some(i) => Some(items.swap_remove(i)),
+        None => items.into_iter().next(),
+    })
+}
+
 pub async fn similar(http: &Client, s: &JfSession, kind: &str, id: &str, limit: i32) -> Result<RawItemsResult, String> {
     let q = vec![user_q(s), ("limit", limit.to_string())];
     get_items(http, s, with_query(url(&s.server_url, &[kind, id, "Similar"])?, &q)).await

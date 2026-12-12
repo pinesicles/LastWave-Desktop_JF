@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "LastWave",
+  "productName": "JellyWave",
   "version": "3.1.0",
   "identifier": "com.lastwave.lastwave-desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "LastWave",
+        "title": "JellyWave",
         "width": 1100,
         "height": 660,
         "center": true,

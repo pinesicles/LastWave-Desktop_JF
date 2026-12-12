@@ -66,8 +66,8 @@ impl PlaybackItems {
 
 pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     let item = |id, text| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let open = item("open", "Open LastWave")?;
-    let quit = item("quit", "Quit LastWave")?;
+    let open = item("open", "Open JellyWave")?;
+    let quit = item("quit", "Quit JellyWave")?;
     let items = PlaybackItems {
         title: MenuItem::with_id(app, "now-playing", "Nothing playing", false, None::<&str>)?,
         play: item("play", "Play")?,
@@ -101,7 +101,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
     )?;
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
-        .tooltip("LastWave")
+        .tooltip("JellyWave")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {

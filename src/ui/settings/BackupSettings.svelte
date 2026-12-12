@@ -98,7 +98,7 @@
         newerLocalTitles?: string[];
       }>('library_backup_preview', { content });
       if (!preview?.valid) {
-        status = preview?.invalidReason ?? 'That file is not a LastWave backup.';
+        status = preview?.invalidReason ?? 'That file is not a JellyWave backup.';
         return;
       }
       const newer = Array.isArray(preview.newerLocalTitles) ? preview.newerLocalTitles : [];
@@ -110,7 +110,7 @@
       }
       await applyRestore(content, false);
     } catch (err) {
-      status = err instanceof Error ? err.message : 'That file is not a LastWave backup.';
+      status = err instanceof Error ? err.message : 'That file is not a JellyWave backup.';
     }
   }
 </script>

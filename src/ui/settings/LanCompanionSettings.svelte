@@ -147,7 +147,7 @@
     <div>
       <div class="text-[13.5px] font-semibold">Allow LAN remote control</div>
       <div class="text-[12px] text-[var(--lw-text-secondary)]">
-        Play music on this computer and control it from LastWave on your phone.
+        Play music on this computer and control it from JellyWave on your phone.
       </div>
     </div>
     <Switch
@@ -187,7 +187,7 @@
       <p class="text-[12px]">
         On Android, open Settings → Desktop remote → Scan QR code. The code expires in two minutes.
       </p>
-      <div role="img" aria-label="One-time LastWave pairing QR code">
+      <div role="img" aria-label="One-time JellyWave pairing QR code">
         <canvas bind:this={canvas} aria-hidden="true"></canvas>
       </div>
       <details class="text-[12px]">

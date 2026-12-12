@@ -153,7 +153,7 @@
     void refreshProfiles();
     void refreshChannels();
     featuresStore.showToast(conn.credentialsPersisted === false
-      ? { title: 'YouTube Music connected for this session', subtitle: 'Secure storage is unavailable. Reconnect after restarting LastWave.', severity: 'warning' }
+      ? { title: 'YouTube Music connected for this session', subtitle: 'Secure storage is unavailable. Reconnect after restarting JellyWave.', severity: 'warning' }
       : { title: 'YouTube Music connected', severity: 'success' });
   }
 

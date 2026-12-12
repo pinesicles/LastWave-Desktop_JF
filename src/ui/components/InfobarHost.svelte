@@ -39,7 +39,7 @@
           <div class="notification-title">Playback unavailable</div>
           {#if playerStore.lastError.includes('could not load libmpv')}
             <p class="playback-error-detail">
-              LastWave could not load its audio engine (libmpv). Reinstall LastWave or restore
+              JellyWave could not load its audio engine (libmpv). Reinstall JellyWave or restore
               the missing libmpv library and its dependencies, then restart the app.
             </p>
             <details class="playback-error-detail">
