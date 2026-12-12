@@ -28,6 +28,7 @@ class ConnectStore {
   sessions = $state<ConnectSession[]>([]);
   targetId = $state<string | null>(null);
   connected = $state(false);
+  error = $state('');
   note = $state<string | null>(null);
 
   private started = false;
@@ -51,6 +52,7 @@ class ConnectStore {
     this.started = true;
     playerStore.remoteHook = this.hook;
     await ipcListen<boolean>('jf-connect-state', (up) => (this.connected = up));
+    await ipcListen<string>('jf-connect-error', (e) => (this.error = e));
     await ipcListen<ConnectSession[]>('jf-connect-sessions', (list) => this.onSessions(list));
     await ipcListen<{ itemIds: string[]; mode: string; startIndex: number; positionMs: number }>('jf-connect-play', (d) => void this.onPlay(d));
     await ipcListen<{ command: string; positionMs: number }>('jf-connect-playstate', (d) => this.onPlaystate(d));

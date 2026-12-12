@@ -102,9 +102,20 @@ pub fn start(app: AppHandle) {
 /// One connection. Returns how many seconds it stayed up.
 async fn run(app: &AppHandle, s: &JfSession) -> u64 {
     let began = std::time::Instant::now();
-    let Ok((ws, _)) = tokio_tungstenite::connect_async(ws_url(s)).await else {
-        return 0;
+    // wss:// needs a process-wide TLS provider; without one rustls panics (and this task would die silently).
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let ws = match tokio::time::timeout(Duration::from_secs(12), tokio_tungstenite::connect_async(ws_url(s))).await {
+        Ok(Ok((ws, _))) => ws,
+        Ok(Err(e)) => {
+            let _ = app.emit("jf-connect-error", format!("Couldn't open the live connection: {e}"));
+            return 0;
+        }
+        Err(_) => {
+            let _ = app.emit("jf-connect-error", "The live connection to the server timed out".to_string());
+            return 0;
+        }
     };
+    let _ = app.emit("jf-connect-error", String::new());
     let (mut write, mut read) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     if let Ok(mut g) = OUT.lock() {

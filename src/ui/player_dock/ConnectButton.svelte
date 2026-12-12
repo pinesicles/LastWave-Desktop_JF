@@ -78,7 +78,7 @@
 
         {#if !connectStore.sessions.length}
           <p class="px-2 py-2 text-[12px] text-[var(--lw-text-secondary)]">
-            {connectStore.connected ? 'No other devices are online. Open JellyWave or Jellyfin on another device signed in to this server.' : 'Connecting to your server…'}
+            {connectStore.connected ? 'No other devices are online. Open JellyWave or Jellyfin on another device signed in to this server.' : (connectStore.error || 'Connecting to your server…')}
           </p>
         {/if}
 
