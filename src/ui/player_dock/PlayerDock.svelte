@@ -12,6 +12,7 @@
   import Artwork from '$src/ui/components/Artwork.svelte';
   import ConnectButton from './ConnectButton.svelte';
   import { djStore } from '$src/state/dj.svelte';
+  import { connectStore } from '$src/state/connect.svelte';
   import Buttons from '$src/ui/components/Buttons.svelte';
   import Input from '$src/ui/components/Input.svelte';
   import WaveSlider from '$src/ui/components/WaveSlider.svelte';
@@ -21,7 +22,9 @@
   import WaveHaze from '$src/ui/theme/WaveHaze.svelte';
   import WaveIcon, { type WaveIconName } from '$src/ui/theme/WaveIcon.svelte';
 
-  let track = $derived(playerStore.currentTrack);
+  let remote = $derived(connectStore.target);
+  let track = $derived(remote ? connectStore.remoteTrack : playerStore.currentTrack);
+  let playing = $derived(remote ? !remote.paused : playerStore.isPlaying);
   let liked = $derived(track ? libraryStore.isLiked(track.id, track) : false);
   let glass = $derived(!settingsStore.performanceMode && settingsStore.glassmorphism);
   let shortcutMod = $derived(settingsStore.platform === 'macos' ? 'Cmd' : 'Ctrl');
@@ -88,8 +91,8 @@
     else if (!sleepDialogOpen && sleepDialogEl.open) sleepDialogEl.close();
   });
 
-  let position = $derived(seekDragSec ?? playerStore.positionSec);
-  let duration = $derived(playerStore.durationSec);
+  let position = $derived(seekDragSec ?? (remote ? connectStore.remotePosSec : playerStore.positionSec));
+  let duration = $derived(remote ? connectStore.remoteDurSec : playerStore.durationSec);
   let seekRatio = $derived(duration > 0 ? Math.min(1, Math.max(0, position / duration)) : 0);
   let seekPct = $derived(seekRatio * 100);
   let hoverTimeLabel = $derived(
@@ -158,10 +161,10 @@
     const step = e.shiftKey ? 15 : 5;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      playerStore.seek(Math.min(duration, playerStore.positionSec + step));
+      playerStore.seek(Math.min(duration, position + step));
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      playerStore.seek(Math.max(0, playerStore.positionSec - step));
+      playerStore.seek(Math.max(0, position - step));
     }
   }
 
@@ -210,6 +213,14 @@
     if ((e.target as HTMLElement | null)?.closest('button')) e.preventDefault();
   }}
 >
+  {#if remote}
+    <div class="remote-strip">
+      <WaveIcon name="speaker" size={13} />
+      <span class="truncate">Playing on <b>{remote.name}</b></span>
+      <Buttons size="sm" variant="primary" onclick={() => void connectStore.playHere()}>Bring playback here</Buttons>
+      <Buttons size="sm" variant="secondary" tooltip="Stop controlling it. It keeps playing; this computer plays on its own." onclick={() => connectStore.disconnect()}>Disconnect</Buttons>
+    </div>
+  {/if}
   <WaveHaze
     level={glass ? 'l3' : 'l1'}
     enableBlur={glass}
@@ -306,14 +317,14 @@
         type="button"
         class="dock-play dock-press"
         onclick={() => playerStore.togglePlay()}
-        use:waveTooltip={playerStore.isPlaying ? 'Pause (Space)' : 'Play (Space)'}
-        aria-label={playerStore.isPlaying ? 'Pause' : 'Play'}
+        use:waveTooltip={playing ? 'Pause (Space)' : 'Play (Space)'}
+        aria-label={playing ? 'Pause' : 'Play'}
         disabled={!track}
       >
-        {#if playerStore.isBuffering}
+        {#if !remote && playerStore.isBuffering}
           <span class="dock-spinner" aria-hidden="true"></span>
         {:else}
-          <WaveIcon name={playerStore.isPlaying ? 'pause' : 'play'} size={17} filled />
+          <WaveIcon name={playing ? 'pause' : 'play'} size={17} filled />
         {/if}
       </button>
 
@@ -957,6 +968,26 @@
     gap: 10px;
     padding-inline: 12px;
     box-shadow: inset 0 1px 0 0 var(--lw-dock-edge);
+  }
+
+  /* "Playing on <device>" strip that sits on the dock's top edge while another device is being controlled. */
+  :global([data-lw="player-bar"] .remote-strip) {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    transform: translateX(-50%);
+    z-index: 30;
+    display: flex;
+    max-width: calc(100% - 24px);
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--lw-outline-soft);
+    background: var(--lw-surface-raised, var(--lw-surface));
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    font-size: 12px;
+    white-space: nowrap;
   }
 
   /* Glass dock: no drawn line — a soft top highlight (from the backdrop sheen) marks the edge. */

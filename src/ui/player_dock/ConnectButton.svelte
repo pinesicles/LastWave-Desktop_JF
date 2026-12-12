@@ -99,7 +99,7 @@
             <Buttons variant="ghost" size="icon" tooltip={target.paused ? 'Play' : 'Pause'} onclick={() => connectStore.remote('toggle')}><WaveIcon name={target.paused ? 'play' : 'pause'} size={14} /></Buttons>
             <Buttons variant="ghost" size="icon" tooltip="Next" onclick={() => connectStore.remote('next')}><WaveIcon name="next" size={14} /></Buttons>
           </div>
-          <div class="mt-2"><Buttons size="sm" onclick={() => void connectStore.playHere()}>Bring playback here</Buttons></div>
+          <div class="mt-2 flex gap-2"><Buttons size="sm" variant="primary" onclick={() => void connectStore.playHere()}>Bring playback here</Buttons><Buttons size="sm" onclick={() => { connectStore.disconnect(); open = false; }}>Disconnect</Buttons></div>
         {/if}
 
         {#if connectStore.note}<p class="mt-2 px-1 text-[11.5px] text-[var(--lw-text-secondary)]">{connectStore.note}</p>{/if}

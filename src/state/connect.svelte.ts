@@ -34,6 +34,14 @@ class ConnectStore {
     this.details = (await ipcInvoke<string[]>('jf_connect_debug')) ?? ['Could not ask the server.'];
   }
   note = $state<string | null>(null);
+  /** The controlled device's song and position, shaped like a local one so the dock can show it as if it played here. */
+  remoteTrack = $state<Track | null>(null);
+  remotePosSec = $state(0);
+  remoteDurSec = $state(0);
+  /** After "Disconnect": don't latch onto another device's playback again until this computer plays something. */
+  detached = $state(false);
+  private fetchedFor = '';
+  private stampAt = 0;
 
   private started = false;
   private panelOpen = false;
@@ -67,6 +75,10 @@ class ConnectStore {
     playerStore.on('queueUpdate', () => void this.report());
     this.applyWatch();
     setInterval(() => void this.heartbeat(), 10_000);
+    setInterval(() => this.tickRemote(), 250);
+    playerStore.on('playState', (e: unknown) => {
+      if ((e as { isPlaying?: boolean } | null)?.isPlaying && !this.targetId) this.detached = false;
+    });
     void this.report();
   }
 
@@ -85,12 +97,49 @@ class ConnectStore {
     if (fast) void ipcInvoke<ConnectSession[]>('jf_connect_sessions').then((l) => l && this.onSessions(l));
   }
 
+  private tickRemote() {
+    const t = this.target;
+    if (!t) return;
+    const dur = t.durationMs / 1000;
+    const base = t.positionMs / 1000 + (t.paused ? 0 : (Date.now() - this.stampAt) / 1000);
+    this.remotePosSec = dur > 0 ? Math.min(dur, base) : base;
+    this.remoteDurSec = dur;
+  }
+
+  /** The other device's song as a full track (album, artwork…), falling back to what the session itself says. */
+  private syncRemoteTrack(t: ConnectSession | null) {
+    if (!t || !t.itemId) {
+      this.remoteTrack = null;
+      this.fetchedFor = '';
+      return;
+    }
+    const skeleton = jfToTrack({
+      videoId: `jf:${t.itemId}`, id: t.itemId, title: t.title ?? '', artist: t.artist ?? '', artists: t.artist ? [t.artist] : [],
+      album: '', albumId: '', durationSec: t.durationMs / 1000, artworkUrl: t.cover ?? '', codec: '', container: '',
+      bitrateKbps: 0, sampleRateHz: 0, bitDepth: 0, isLossless: false, isFavorite: false, genres: [], year: 0,
+      trackNumber: 0, discNumber: 0, playCount: 0, playlistItemId: '',
+    } as unknown as JfTrack);
+    if (this.fetchedFor === t.itemId) {
+      if (this.remoteTrack) return;
+    } else {
+      this.remoteTrack = skeleton;
+      this.fetchedFor = t.itemId;
+      const want = t.itemId;
+      void ipcInvoke<JfTrack[]>('jf_tracks_by_ids', { ids: [want] }).then((r) => {
+        if (r?.[0] && this.fetchedFor === want) this.remoteTrack = jfToTrack(r[0]);
+      });
+    }
+  }
+
   private onSessions(list: ConnectSession[]) {
     this.sessions = list;
+    this.stampAt = Date.now();
+    this.syncRemoteTrack(list.find((x) => x.id === this.targetId) ?? null);
+    this.tickRemote();
     if (!this.targetId) {
       // Music is playing on another device while this one is quiet: show and control that one.
       const p = list.find((x) => x.itemId && !x.video && !x.paused);
-      if (p && !playerStore.isPlaying && Date.now() > this.noAutoUntil) {
+      if (p && !playerStore.isPlaying && !this.detached && Date.now() > this.noAutoUntil) {
         this.autoTarget = true;
         this.setTarget(p.id);
       }
@@ -147,6 +196,7 @@ class ConnectStore {
   /** Moves playback to [device]: this queue continues there from the same spot and this computer goes quiet. */
   async playOn(device: ConnectSession) {
     this.note = null;
+    this.detached = false;
     this.autoTarget = false;
     const prev = this.targetId;
     if (prev && prev !== device.id) await ipcInvoke('jf_connect_control', { sessionId: prev, action: 'stop', positionMs: null });
@@ -183,9 +233,18 @@ class ConnectStore {
     playerStore.play();
   }
 
+  /** Stops controlling the other device: it carries on by itself and this computer is free to play something else. */
+  disconnect() {
+    const name = this.target?.name ?? 'the other device';
+    this.detached = true;
+    this.setTarget(null);
+    this.note = `Disconnected. ${name} keeps playing on its own.`;
+  }
+
   /** Brings playback here from where the other device is. */
   async playHere() {
     this.noAutoUntil = Date.now() + 8000;
+    this.detached = false;
     const t = this.target;
     const id = this.targetId;
     this.setTarget(null);
