@@ -56,24 +56,30 @@
 
         {#each connectStore.sessions as s (s.id)}
           {@const active = connectStore.targetId === s.id}
-          <button
-            type="button"
-            onclick={() => void connectStore.playOn(s)}
-            class="flex w-full cursor-pointer items-center gap-3 rounded-[10px] px-2 py-2 text-left hover:bg-[var(--lw-wash-hover)]"
-          >
-            {#if s.cover}
-              <Artwork src={s.cover} label={s.title ?? s.name} kind="album" alt="" radius={6} class="h-[32px] w-[32px]" />
-            {:else}
-              <WaveIcon name="speaker" size={16} />
-            {/if}
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-[13px] font-medium">{s.name}</div>
-              <div class="truncate text-[11.5px] text-[var(--lw-text-secondary)]">
-                {#if s.video}Watching a video{:else if s.title}{s.paused ? 'Paused · ' : ''}{s.title}{s.artist ? ` · ${s.artist}` : ''}{:else}{s.client}{/if}
+          <div class="rounded-[10px] px-2 py-2 {active ? 'bg-[var(--lw-wash-hover)]' : ''}">
+            <div class="flex items-center gap-3">
+              {#if s.cover}
+                <Artwork src={s.cover} label={s.title ?? s.name} kind="album" alt="" radius={6} class="h-[32px] w-[32px]" />
+              {:else}
+                <WaveIcon name="speaker" size={16} />
+              {/if}
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-[13px] font-medium">{s.name}{active ? ' · controlling' : ''}</div>
+                <div class="truncate text-[11.5px] text-[var(--lw-text-secondary)]">
+                  {#if s.video}Watching a video{:else if s.title}{s.paused ? 'Paused · ' : ''}{s.title}{s.artist ? ` · ${s.artist}` : ''}{:else}{s.client}{/if}
+                </div>
               </div>
             </div>
-            {#if active}<span class="h-2 w-2 rounded-full bg-[var(--lw-accent)]"></span>{/if}
-          </button>
+            <div class="mt-1.5 flex flex-wrap gap-1.5 pl-[44px]">
+              <Buttons size="sm" tooltip="Send what's playing here to this device and leave it there" onclick={() => void connectStore.push(s)}>Push</Buttons>
+              <Buttons size="sm" disabled={!s.itemId || s.video} tooltip="Bring what's playing on this device to this computer" onclick={() => { void connectStore.playHere(s); open = false; }}>Pull</Buttons>
+              {#if active}
+                <Buttons size="sm" variant="primary" tooltip="Stop controlling it; it keeps playing" onclick={() => { connectStore.disconnect(); open = false; }}>Disconnect</Buttons>
+              {:else}
+                <Buttons size="sm" tooltip="Control this device from here without moving playback" onclick={() => connectStore.control(s)}>Control</Buttons>
+              {/if}
+            </div>
+          </div>
         {/each}
 
         <button type="button" class="px-2 py-1 text-left text-[11.5px] text-[var(--lw-text-secondary)] underline" onclick={() => void connectStore.loadDetails()}>

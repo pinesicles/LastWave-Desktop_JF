@@ -233,6 +233,45 @@ class ConnectStore {
     playerStore.play();
   }
 
+  /** Send what this computer is playing to [device] and leave it there: this computer pauses and isn't controlling it. */
+  async push(device: ConnectSession) {
+    this.note = null;
+    this.autoTarget = false;
+    // While controlling another device, that is what is "playing here" on screen, so that is what gets sent.
+    const src = this.target;
+    const ids = src
+      ? (src.queueIds.length ? src.queueIds : this.lastQueue)
+      : [...new Set(playerStore.queue.map(jfId).filter((x): x is string => !!x))];
+    const cur = src ? src.itemId : jfId(playerStore.currentTrack);
+    const pos = src ? src.positionMs : Math.round(playerStore.positionSec * 1000);
+    if (!ids.length || !cur) {
+      this.note = 'Nothing from your server is playing to send.';
+      return;
+    }
+    if (src && src.id !== device.id) await ipcInvoke('jf_connect_control', { sessionId: src.id, action: 'stop', positionMs: null });
+    this.detached = true;
+    this.setTarget(null);
+    this.pauseHere();
+    this.lastQueue = ids;
+    await ipcInvoke('jf_connect_play', {
+      sessionId: device.id,
+      itemIds: ids,
+      startIndex: Math.max(0, ids.indexOf(cur)),
+      positionMs: pos,
+      mode: 'PlayNow',
+    });
+    this.note = `Sent to ${device.name}. This computer is paused.`;
+  }
+
+  /** Take over [device]'s controls without moving anything: it keeps playing there and this computer mirrors it. */
+  control(device: ConnectSession) {
+    this.note = null;
+    this.autoTarget = false;
+    this.detached = false;
+    this.pauseHere();
+    this.setTarget(device.id);
+  }
+
   /** Stops controlling the other device: it carries on by itself and this computer is free to play something else. */
   disconnect() {
     const name = this.target?.name ?? 'the other device';
@@ -242,11 +281,11 @@ class ConnectStore {
   }
 
   /** Brings playback here from where the other device is. */
-  async playHere() {
+  async playHere(from?: ConnectSession) {
     this.noAutoUntil = Date.now() + 8000;
     this.detached = false;
-    const t = this.target;
-    const id = this.targetId;
+    const t = from ?? this.target;
+    const id = t?.id ?? this.targetId;
     this.setTarget(null);
     if (!t || !id) return;
     await ipcInvoke('jf_connect_control', { sessionId: id, action: 'stop', positionMs: null });
