@@ -1022,6 +1022,7 @@ pub fn run() {
             commands::jellywave::jf_set_leftovers,
             commands::jellywave::jf_connect_start,
             commands::jellywave::jf_connect_watch,
+            commands::jellywave::jf_connect_debug,
             commands::jellywave::jf_connect_sessions,
             commands::jellywave::jf_connect_control,
             commands::jellywave::jf_connect_play,

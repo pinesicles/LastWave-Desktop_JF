@@ -29,6 +29,10 @@ class ConnectStore {
   targetId = $state<string | null>(null);
   connected = $state(false);
   error = $state('');
+  details = $state<string[]>([]);
+  async loadDetails() {
+    this.details = (await ipcInvoke<string[]>('jf_connect_debug')) ?? ['Could not ask the server.'];
+  }
   note = $state<string | null>(null);
 
   private started = false;

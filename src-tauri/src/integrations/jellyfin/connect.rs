@@ -328,6 +328,26 @@ fn parse_sessions(s: &JfSession, arr: &[Value]) -> Vec<ConnectSession> {
         .collect()
 }
 
+/// Every session the server reports, unfiltered, one readable line each (for "why can't I see my phone?").
+pub async fn debug_sessions() -> Result<Vec<String>, String> {
+    let s = super::require_session()?;
+    let body = client::raw_get(super::http(), &s, "Sessions", &[]).await?;
+    let v: Value = serde_json::from_str(&body).map_err(|_| "Unexpected response from server".to_string())?;
+    let mut lines = vec![format!("You: {} (this device id {})", s.user_name, s.device_id)];
+    for o in v.as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        let same = str_field(o, "DeviceId") == s.device_id;
+        lines.push(format!(
+            "{} · {} · user {} · remote control {}{}",
+            str_field(o, "DeviceName"),
+            str_field(o, "Client"),
+            str_field(o, "UserName"),
+            if o.get("SupportsRemoteControl").and_then(Value::as_bool).unwrap_or(false) { "yes" } else { "NO" },
+            if same { " · this computer" } else { "" },
+        ));
+    }
+    Ok(lines)
+}
+
 // ---- requests from the UI ------------------------------------------------------------------
 
 pub async fn sessions_now() -> Result<Vec<ConnectSession>, String> {

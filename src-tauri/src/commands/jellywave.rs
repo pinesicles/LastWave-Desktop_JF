@@ -177,6 +177,11 @@ pub fn jf_connect_start(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
+pub async fn jf_connect_debug() -> CmdResult<Vec<String>> {
+    connect::debug_sessions().await
+}
+
+#[tauri::command]
 pub fn jf_connect_watch(on: bool, fast: Option<bool>) {
     connect::set_watch(on, fast.unwrap_or(false));
 }

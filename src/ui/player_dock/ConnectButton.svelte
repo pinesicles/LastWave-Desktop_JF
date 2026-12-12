@@ -76,6 +76,13 @@
           </button>
         {/each}
 
+        <button type="button" class="px-2 py-1 text-left text-[11.5px] text-[var(--lw-text-secondary)] underline" onclick={() => void connectStore.loadDetails()}>
+          Can't see a device?
+        </button>
+        {#each connectStore.details as line (line)}
+          <p class="px-2 text-[11px] leading-snug text-[var(--lw-text-secondary)]">{line}</p>
+        {/each}
+
         {#if !connectStore.sessions.length}
           <p class="px-2 py-2 text-[12px] text-[var(--lw-text-secondary)]">
             {connectStore.connected ? 'No other devices are online. Open JellyWave or Jellyfin on another device signed in to this server.' : (connectStore.error || 'Connecting to your server…')}
