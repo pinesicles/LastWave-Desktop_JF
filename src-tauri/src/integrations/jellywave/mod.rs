@@ -3,6 +3,7 @@
 //! `GeniusClient`, `DroppedNeedleClient` and `ListenBrainzClient`.
 
 pub mod account_sync;
+pub mod behind;
 pub mod dropped_needle;
 pub mod genius;
 pub mod leftovers;

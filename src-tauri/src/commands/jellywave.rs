@@ -224,3 +224,20 @@ pub async fn jf_connect_report(
 pub async fn jf_tracks_by_ids(ids: Vec<String>) -> CmdResult<Vec<jf::JfTrackDto>> {
     connect::tracks_by_ids(&ids).await
 }
+
+// ---- Behind the song ------------------------------------------------------------------------
+
+use crate::integrations::jellywave::behind::{self, Behind};
+
+#[tauri::command]
+pub async fn behind_load(
+    state: State<'_, AppState>,
+    title: String,
+    artist: String,
+    item_id: Option<String>,
+    duration_ms: Option<i64>,
+    force: Option<bool>,
+) -> CmdResult<Option<Behind>> {
+    let q = behind::Query { title: &title, artist: &artist, item_id: item_id.as_deref(), duration_ms };
+    Ok(behind::load(&state.http, &state.secure, &state.prefs, &q, force.unwrap_or(false)).await)
+}

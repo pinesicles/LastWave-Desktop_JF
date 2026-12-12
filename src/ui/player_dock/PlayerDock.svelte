@@ -512,6 +512,17 @@
     <button
       type="button"
       class="dock-glyph dock-press"
+      onclick={() => windowState.toggleRightPanel('behind')}
+      use:waveTooltip={'Behind the song'}
+      aria-label="Behind the song"
+      aria-pressed={windowState.activeRightPanel === 'behind'}
+    >
+      <WaveIcon name="sparkles" size={15} />
+    </button>
+
+    <button
+      type="button"
+      class="dock-glyph dock-press"
       onclick={() => windowState.toggleRightPanel('queue')}
       use:waveTooltip={'Queue (Q)'}
       aria-label="Queue (Q)"

@@ -1027,6 +1027,7 @@ pub fn run() {
             commands::jellywave::jf_connect_play,
             commands::jellywave::jf_connect_report,
             commands::jellywave::jf_tracks_by_ids,
+            commands::jellywave::behind_load,
             commands::player::player_snapshot,
             commands::player::spectrum_subscribe,
             commands::player::spectrum_unsubscribe,

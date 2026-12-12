@@ -41,6 +41,7 @@
   import NowPlayingPage from '$src/ui/now_playing/NowPlayingPage.svelte';
   import { immersiveState } from '$src/ui/now_playing/immersive.svelte';
   import PlayerDock from '$src/ui/player_dock/PlayerDock.svelte';
+  import BehindPanel from '$src/ui/behind/BehindPanel.svelte';
   import QueuePanel from '$src/ui/queue/QueuePanel.svelte';
   import MoodPage from '$src/ui/moods/MoodPage.svelte';
   import SearchPage from '$src/ui/search/SearchPage.svelte';
@@ -316,6 +317,8 @@
                   <QueuePanel />
                 {:else if panel === 'eq'}
                   <EqualizerPanel />
+                {:else if panel === 'behind'}
+                  <BehindPanel />
                 {:else if panel === 'output'}
                   <OutputPathSheet />
                 {/if}
