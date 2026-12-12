@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { jellyfinStore, type JfServerInfo } from '$src/state/jellyfin.svelte';
+  import { servicesStore } from '$src/state/jellywaveServices.svelte';
   import Buttons from '$src/ui/components/Buttons.svelte';
   import Input from '$src/ui/components/Input.svelte';
 
@@ -19,8 +20,11 @@
 
   async function submit(e?: Event) {
     e?.preventDefault();
-    await jellyfinStore.login(serverUrl, username, password);
+    const pw = password;
+    const ok = await jellyfinStore.login(serverUrl, username, password);
     password = '';
+    // Bring over the connections the phone saved on the server (best effort; the password never leaves this call).
+    if (ok) void servicesStore.restoreFromServer(pw);
   }
 
   onMount(() => void scan());

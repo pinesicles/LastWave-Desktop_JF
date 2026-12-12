@@ -461,3 +461,18 @@ pub async fn cover(http: &Client, secure: &SecureStore, path_or_url: &str) -> Re
     let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
+
+/// Saves details restored from the account blob without signing in again (the token is re-fetched on first use
+/// if the saved one has expired).
+pub fn import(secure: &SecureStore, url: &str, user: &str, password: &str, token: Option<String>, role: &str) {
+    store(
+        secure,
+        Some(DnConfig {
+            url: url.trim().trim_end_matches('/').to_string(),
+            user: user.to_string(),
+            password: password.to_string(),
+            token,
+            role: role.to_string(),
+        }),
+    );
+}

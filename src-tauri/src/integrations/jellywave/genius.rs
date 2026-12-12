@@ -39,6 +39,10 @@ pub fn token(secure: &SecureStore) -> Option<String> {
     secure.read(KEY_TOKEN).filter(|t| !t.trim().is_empty())
 }
 
+pub fn save_token(secure: &SecureStore, token: &str) {
+    secure.write(KEY_TOKEN, Some(token.trim()));
+}
+
 pub fn disconnect(secure: &SecureStore) {
     secure.delete(KEY_TOKEN);
 }

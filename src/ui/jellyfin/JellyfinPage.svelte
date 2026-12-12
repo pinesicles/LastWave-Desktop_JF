@@ -22,9 +22,13 @@
   import WaveIcon from '$src/ui/theme/WaveIcon.svelte';
   import JellyfinLogin from './JellyfinLogin.svelte';
   import RequestsTab from './RequestsTab.svelte';
+  import { servicesStore, type Leftover } from '$src/state/jellywaveServices.svelte';
+  import { mapYtTrack } from '$src/state/library.svelte';
+  import { ipcInvoke } from '$src/lib/ipc';
   import ServicesPanel from './ServicesPanel.svelte';
 
-  type Tab = 'songs' | 'albums' | 'artists' | 'playlists' | 'favourites' | 'requests';
+  type Section = 'library' | 'server';
+  type Tab = 'songs' | 'albums' | 'artists' | 'playlists' | 'favourites';
   type View =
     | { kind: 'root' }
     | { kind: 'album'; album: JfAlbum }
@@ -37,7 +41,10 @@
     { id: 'artists', label: 'Artists' },
     { id: 'playlists', label: 'Playlists' },
     { id: 'favourites', label: 'Favourites' },
-    { id: 'requests', label: 'Requests' },
+  ];
+  const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
+    { id: 'library', label: 'Library' },
+    { id: 'server', label: 'Server' },
   ];
   const PAGE = 120;
   const QUALITY_OPTIONS: ReadonlyArray<{ kbps: number; label: string }> = [
@@ -47,6 +54,7 @@
     { kbps: 96, label: 'Low (96 kbps)' },
   ];
 
+  let section = $state<Section>('library');
   let tab = $state<Tab>('songs');
   let view = $state<View>({ kind: 'root' });
   let loading = $state(false);
@@ -60,6 +68,8 @@
   let artistsTotal = $state(0);
   let playlists = $state<JfPlaylist[]>([]);
   let favourites = $state<JfTrack[]>([]);
+  let favAlbums = $state<JfAlbum[]>([]);
+  let favArtists = $state<JfArtist[]>([]);
   let loadedTabs = $state<Record<string, boolean>>({});
 
   let detailTracks = $state<JfTrack[]>([]);
@@ -69,7 +79,6 @@
   let query = $state('');
   let results = $state<JfSearch | null>(null);
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
-  let showAccount = $state(false);
 
   let newName = $state('');
   let renaming = $state(false);
@@ -78,6 +87,7 @@
   let similar = $state<JfAlbum[]>([]);
   let similarArtists = $state<JfArtist[]>([]);
   let favFlags = $state<Record<string, boolean>>({});
+  let ytLeft = $state<{ item: Leftover; track: Track | null }[]>([]);
 
   const ids = (list: JfTrack[]) => list.map((t) => t.videoId);
 
@@ -185,12 +195,16 @@
         const p = await jellyfinStore.playlists();
         if (!p) return void (failed = true);
         playlists = p;
-      } else if (which === 'requests') {
-        // loaded by RequestsTab itself
       } else {
-        const p = await jellyfinStore.tracks(0, 500, true);
-        if (!p) return void (failed = true);
-        favourites = p.items;
+        const [t, a, r] = await Promise.all([
+          jellyfinStore.tracks(0, 500, true),
+          jellyfinStore.albums(0, 200, true),
+          jellyfinStore.artists(0, 200, true),
+        ]);
+        if (!t) return void (failed = true);
+        favourites = t.items;
+        favAlbums = a?.items ?? [];
+        favArtists = r?.items ?? [];
       }
       loadedTabs[which] = true;
     } finally {
@@ -216,6 +230,7 @@
     detailAlbums = [];
     similar = [];
     similarArtists = [];
+    ytLeft = [];
     renaming = false;
     pick = '';
     detailLoading = true;
@@ -225,6 +240,7 @@
         similar = (await jellyfinStore.similarAlbums(next.album.id)) ?? [];
       } else if (next.kind === 'playlist') {
         detailTracks = (await jellyfinStore.playlistTracks(next.playlist.id)) ?? [];
+        void loadLeftovers(next.playlist.id);
       } else if (next.kind === 'artist') {
         const [top, alb] = await Promise.all([
           jellyfinStore.artistTopSongs(next.artist.id),
@@ -236,6 +252,38 @@
       }
     } finally {
       detailLoading = false;
+    }
+  }
+
+  const sameSong = (l: Leftover, t: JfTrack) => {
+    const n = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    if (!n(l.title) || n(l.title) !== n(t.title)) return false;
+    const la = n(l.artist);
+    const ta = n(t.artist);
+    return !la || !ta || la.includes(ta) || ta.includes(la);
+  };
+
+  /** Songs a playlist import couldn't match on the server: kept in sync with the phone, played from YouTube. */
+  async function loadLeftovers(playlistId: string) {
+    const all = (await servicesStore.leftovers(playlistId)) ?? [];
+    const still = all.filter((l) => !detailTracks.some((t) => sameSong(l, t)));
+    if (still.length !== all.length) void servicesStore.setLeftovers(playlistId, still); // the server has them now
+    if (view.kind !== 'playlist' || view.playlist.id !== playlistId) return;
+    ytLeft = still.map((item) => ({ item, track: null }));
+    for (let i = 0; i < still.length; i++) {
+      const item = still[i];
+      let track: Track | null = null;
+      if (item.ytId) {
+        track = mapYtTrack({
+          videoId: item.ytId, title: item.title, artist: item.artist, album: item.album, durationSeconds: 0,
+          artworkUrl: `https://i.ytimg.com/vi/${item.ytId}/mqdefault.jpg`,
+        } as Parameters<typeof mapYtTrack>[0]);
+      } else {
+        const hits = await ipcInvoke<Parameters<typeof mapYtTrack>[0][]>('yt_search_songs', { query: `${item.title} ${item.artist}`.trim(), limit: 3 });
+        if (hits?.length) track = mapYtTrack(hits[0]);
+      }
+      if (view.kind !== 'playlist' || view.playlist.id !== playlistId) return;
+      ytLeft[i] = { item, track };
     }
   }
 
@@ -275,29 +323,14 @@
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <Input bind:value={query} placeholder="Search your server" ariaLabel="Search Jellyfin" prefixIcon="search" oninput={onSearchInput} class="w-[240px]" />
-          <Buttons variant="ghost" size="icon" tooltip="Account" onclick={() => (showAccount = !showAccount)}><WaveIcon name="settings" size={16} /></Buttons>
+          {#if section === 'library'}<Input bind:value={query} placeholder="Search your server" ariaLabel="Search Jellyfin" prefixIcon="search" oninput={onSearchInput} class="w-[240px]" />{/if}
+          {#each SECTIONS as sec (sec.id)}
+            <Buttons variant={section === sec.id ? 'primary' : 'ghost'} size="sm" onclick={() => { section = sec.id; view = { kind: 'root' }; query = ''; results = null; }}>{sec.label}</Buttons>
+          {/each}
         </div>
       </div>
 
-      {#if showAccount}
-        <div class="mt-3 flex flex-wrap items-center gap-3 rounded-[12px] border border-[var(--lw-outline-soft)] p-3 text-[12.5px]">
-          <label class="flex items-center gap-2">
-            <span class="text-[var(--lw-text-secondary)]">Streaming quality</span>
-            <select
-              class="rounded-[8px] border border-[var(--lw-outline)] bg-transparent px-2 py-1"
-              value={jellyfinStore.maxStreamKbps}
-              onchange={(e) => jellyfinStore.setMaxStreamKbps(Number((e.currentTarget as HTMLSelectElement).value))}
-            >
-              {#each QUALITY_OPTIONS as o (o.kbps)}<option value={o.kbps}>{o.label}</option>{/each}
-            </select>
-          </label>
-          <Buttons variant="danger" size="sm" onclick={() => jellyfinStore.logout()}>Unlink server</Buttons>
-        </div>
-        <div class="mt-3 rounded-[12px] border border-[var(--lw-outline-soft)] p-3"><ServicesPanel /></div>
-      {/if}
-
-      {#if view.kind === 'root' && !query.trim()}
+      {#if section === 'library' && view.kind === 'root' && !query.trim()}
         <div class="mt-3 flex flex-wrap items-center border-b border-[var(--lw-divider)]">
           {#each TABS as item (item.id)}
             {@const active = tab === item.id}
@@ -317,7 +350,9 @@
     </div>
 
     <div use:waveSmoothScroll class="lw-scroll flex-1 px-6 py-4 pb-10 md:px-8">
-      {#if query.trim()}
+      {#if section === 'server'}
+        {@render serverPanel()}
+      {:else if query.trim()}
         {#if results}
           {#if results.artists.length}
             <h3 class="mb-2 text-[13px] font-semibold">Artists</h3>
@@ -382,6 +417,27 @@
               onRemove={view.kind === 'playlist' ? (t) => void removeFromOpenPlaylist(t) : undefined}
             />
           {/if}
+          {#if view.kind === 'playlist' && ytLeft.length}
+            <h3 class="mt-6 mb-1 text-[13px] font-semibold">Not on your server</h3>
+            <p class="mb-2 text-[11.5px] text-[var(--lw-text-secondary)]">These come from YouTube and stay in sync with JellyWave on your phone. They move into the list above once they are on the server.</p>
+            <div class="flex flex-col">
+              {#each ytLeft as row, i (i)}
+                <button
+                  type="button"
+                  disabled={!row.track}
+                  onclick={() => row.track && playTrackNow(row.track, ytLeft.flatMap((r) => (r.track ? [r.track] : [])))}
+                  class="flex cursor-pointer items-center gap-3 rounded-[10px] px-2 py-1.5 text-left transition-colors hover:bg-[var(--lw-wash-hover)] disabled:cursor-default disabled:opacity-60"
+                >
+                  <Artwork src={row.track?.artworkUrl ?? ''} label={row.item.title} kind="album" alt={row.item.title} radius={6} class="h-[40px] w-[40px]" />
+                  <div class="min-w-0 flex-1">
+                    <div class="truncate text-[13px] font-medium">{row.item.title}</div>
+                    <div class="truncate text-[11.5px] text-[var(--lw-text-secondary)]">{row.item.artist}{row.item.album ? ` · ${row.item.album}` : ''}</div>
+                  </div>
+                  <span class="rounded-[6px] bg-[var(--lw-wash-hover)] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[var(--lw-text-secondary)]">YT</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
           {#if view.kind === 'artist' && detailAlbums.length}
             <h3 class="mt-6 mb-2 text-[13px] font-semibold">Albums</h3>
             {@render albumGrid(detailAlbums)}
@@ -401,8 +457,6 @@
             <Buttons variant="primary" onclick={() => { loadedTabs[tab] = false; void loadTab(tab); }}>Try again</Buttons>
           {/snippet}
         </States>
-      {:else if tab === 'requests'}
-        <RequestsTab />
       {:else if tab === 'songs'}
         {#if songTracks.length}
           <div class="mb-3 flex gap-2">
@@ -437,10 +491,19 @@
         </div>
         {#if !playlists.length && !loading}<States icon="playlists" title="No playlists on this server yet" />{/if}
       {:else}
+        {#if favArtists.length}
+          <h3 class="mb-2 text-[13px] font-semibold">Artists</h3>
+          {@render artistGrid(favArtists)}
+        {/if}
+        {#if favAlbums.length}
+          <h3 class="mt-6 mb-2 text-[13px] font-semibold">Albums</h3>
+          {@render albumGrid(favAlbums)}
+        {/if}
         {#if favTracks.length}
+          <h3 class="mt-6 mb-2 text-[13px] font-semibold">Songs</h3>
           <DesktopTable tracks={favTracks} />
-        {:else if !loading}
-          <States icon="heart" title="No favourites yet" description="Favourite songs on any device and they show up here." />
+        {:else if !loading && !favAlbums.length && !favArtists.length}
+          <States icon="heart" title="No favourites yet" description="Favourite songs, albums and artists on any device and they show up here." />
         {/if}
       {/if}
     </div>
@@ -476,4 +539,37 @@
       <Buttons onclick={load} disabled={loading}>{loading ? 'Loading…' : 'Load more'}</Buttons>
     </div>
   {/if}
+{/snippet}
+
+{#snippet serverPanel()}
+  <div class="flex flex-col gap-5">
+    <section class="flex flex-col gap-3 rounded-[12px] border border-[var(--lw-outline-soft)] p-4 text-[12.5px]">
+      <h3 class="text-[13px] font-semibold">Account</h3>
+      <div class="text-[var(--lw-text-secondary)]">
+        {jellyfinStore.status?.serverName || jellyfinStore.status?.serverUrl}
+        {jellyfinStore.status?.serverVersion ? `· v${jellyfinStore.status.serverVersion}` : ''} · signed in as {jellyfinStore.status?.userName}
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <label class="flex items-center gap-2">
+          <span class="text-[var(--lw-text-secondary)]">Streaming quality</span>
+          <select
+            class="rounded-[8px] border border-[var(--lw-outline)] bg-transparent px-2 py-1"
+            value={jellyfinStore.maxStreamKbps}
+            onchange={(e) => jellyfinStore.setMaxStreamKbps(Number((e.currentTarget as HTMLSelectElement).value))}
+          >
+            {#each QUALITY_OPTIONS as o (o.kbps)}<option value={o.kbps}>{o.label}</option>{/each}
+          </select>
+        </label>
+        <Buttons variant="danger" size="sm" onclick={() => jellyfinStore.logout()}>Unlink server</Buttons>
+      </div>
+    </section>
+    <section class="rounded-[12px] border border-[var(--lw-outline-soft)] p-4">
+      <h3 class="mb-3 text-[13px] font-semibold">Connected services</h3>
+      <ServicesPanel />
+    </section>
+    <section>
+      <h3 class="mb-2 text-[13px] font-semibold">Requests</h3>
+      <RequestsTab />
+    </section>
+  </div>
 {/snippet}

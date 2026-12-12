@@ -2,8 +2,10 @@
 //! requests) and the ListenBrainz extras (loves, recommendations). Ported from the Android app's
 //! `GeniusClient`, `DroppedNeedleClient` and `ListenBrainzClient`.
 
+pub mod account_sync;
 pub mod dropped_needle;
 pub mod genius;
+pub mod leftovers;
 pub mod listenbrainz;
 
 use serde_json::Value;

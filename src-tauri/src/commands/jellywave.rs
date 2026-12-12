@@ -4,7 +4,10 @@ use tauri::State;
 
 use crate::commands::state::AppState;
 use crate::integrations::jellywave::dropped_needle::{self as dn, DnAlbum, DnPlaylist, DnRequest, DnShelf, DnStatus};
+use crate::integrations::jellyfin as jf;
+use crate::integrations::jellywave::account_sync::{self, AccountPull};
 use crate::integrations::jellywave::genius::{self, GeniusInfo};
+use crate::integrations::jellywave::leftovers::{self, Leftover};
 use crate::integrations::jellywave::listenbrainz::{self as lb, LbRec};
 
 type CmdResult<T> = Result<T, String>;
@@ -109,4 +112,57 @@ pub async fn lb_loved_tracks(state: State<'_, AppState>) -> CmdResult<Option<Vec
 #[tauri::command]
 pub async fn lb_recommendations(state: State<'_, AppState>, count: Option<u32>) -> CmdResult<Vec<LbRec>> {
     Ok(lb::recommendations(&state.http, &state.prefs, count.unwrap_or(24).clamp(1, 100)).await)
+}
+
+// ---- account blob (restore connections from the Jellyfin server) ----------------------------
+
+/// Restores Genius, DroppedNeedle, ListenBrainz and Last.fm from the encrypted blob the phone keeps on the server.
+/// Spotify and YouTube Music credentials are returned so the UI can hand them to their normal sign-in commands.
+#[tauri::command]
+pub async fn jf_account_pull(state: State<'_, AppState>, password: String) -> CmdResult<AccountPull> {
+    let session = jf::require_session()?;
+    let decoded = match account_sync::fetch(jf::http(), &session, &password).await {
+        Ok(Some(d)) => d,
+        Ok(None) => return Ok(account_sync::outcome("none")),
+        Err(outcome) => return Ok(outcome),
+    };
+    let mut out = account_sync::outcome("ok");
+    if let Some(t) = decoded.genius_token {
+        genius::save_token(&state.secure, &t);
+        out.genius = true;
+    }
+    if let Some((url, user, pass, token, role)) = decoded.dn {
+        dn::import(&state.secure, &url, &user, &pass, token, &role);
+        out.dropped_needle = true;
+    }
+    if let Some((token, user, server)) = decoded.lb {
+        state.prefs.set_listen_brainz(&token, &user, &server);
+        out.listen_brainz = true;
+    }
+    if let Some((key, secret)) = decoded.lastfm_keys {
+        state.prefs.save_last_fm_keys(&key, &secret);
+        out.last_fm = true;
+    }
+    if let Some((sk, user)) = decoded.lastfm_session {
+        state.prefs.save_session(&sk, &user);
+        out.last_fm = true;
+    }
+    out.spotify_sp_dc = decoded.sp_dc;
+    out.yt_cookies = decoded.yt_cookies;
+    out.yt_page_id = decoded.yt_page_id;
+    Ok(out)
+}
+
+// ---- playlist songs that aren't on the server ---------------------------------------------
+
+#[tauri::command]
+pub async fn jf_leftovers(playlist_id: String) -> CmdResult<Vec<Leftover>> {
+    let s = jf::require_session()?;
+    leftovers::load(jf::http(), &s, jf::plain_id(&playlist_id)).await
+}
+
+#[tauri::command]
+pub async fn jf_set_leftovers(playlist_id: String, items: Vec<Leftover>) -> CmdResult<()> {
+    let s = jf::require_session()?;
+    leftovers::save(jf::http(), &s, jf::plain_id(&playlist_id), &items).await
 }

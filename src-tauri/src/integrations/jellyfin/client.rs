@@ -542,3 +542,46 @@ pub fn transcoded_hls_url(s: &JfSession, item_id: &str, max_kbps: i32) -> String
         })
         .unwrap_or_default()
 }
+
+// ---- per-user custom prefs (display preferences) ----------------------------------------
+// The same store the Android app uses for the account blob (`jw.acc.*`) and for the songs a playlist
+// import couldn't match (`jw.left.<playlistId>`).
+
+fn dp_query(s: &JfSession) -> Vec<(&'static str, String)> {
+    vec![("userId", s.user_id.clone()), ("client", "jellywave".to_string())]
+}
+
+pub async fn custom_prefs(http: &Client, s: &JfSession) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let body = raw_get(http, s, "DisplayPreferences/jellywave", &dp_query(s)).await?;
+    let v: serde_json::Value = serde_json::from_str(&body).map_err(|_| "Unexpected response from server".to_string())?;
+    Ok(v.get("CustomPrefs").and_then(|c| c.as_object()).cloned().unwrap_or_default())
+}
+
+/// Sets (`Some`) or removes (`None`) entries, leaving every other custom pref alone.
+pub async fn update_custom_prefs(
+    http: &Client,
+    s: &JfSession,
+    changes: &[(String, Option<String>)],
+) -> Result<(), String> {
+    let body = raw_get(http, s, "DisplayPreferences/jellywave", &dp_query(s)).await?;
+    let mut v: serde_json::Value =
+        serde_json::from_str(&body).map_err(|_| "Unexpected response from server".to_string())?;
+    let obj = v.as_object_mut().ok_or_else(|| "Unexpected response from server".to_string())?;
+    let mut cp = obj
+        .get("CustomPrefs")
+        .and_then(|c| c.as_object())
+        .cloned()
+        .unwrap_or_default();
+    for (k, val) in changes {
+        match val {
+            Some(x) => {
+                cp.insert(k.clone(), serde_json::Value::String(x.clone()));
+            }
+            None => {
+                cp.remove(k);
+            }
+        }
+    }
+    obj.insert("CustomPrefs".into(), serde_json::Value::Object(cp));
+    raw_post(http, s, "DisplayPreferences/jellywave", &dp_query(s), Some(v)).await.map(|_| ())
+}
