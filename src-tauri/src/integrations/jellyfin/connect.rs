@@ -5,7 +5,7 @@
 //! The socket lives here. Events for the UI: `jf-connect-state` (bool), `jf-connect-sessions` (other devices),
 //! `jf-connect-play`, `jf-connect-playstate`, `jf-connect-volume` (commands aimed at this desktop).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -31,6 +31,42 @@ static WATCH: AtomicBool = AtomicBool::new(false);
 static WATCH_FAST: AtomicBool = AtomicBool::new(false);
 static OUT: Mutex<Option<mpsc::UnboundedSender<String>>> = Mutex::new(None);
 static PLAY_SESSION: OnceLock<String> = OnceLock::new();
+/// Server clock minus this computer's clock, in ms. Another device reports its position only now and then, together
+/// with the time of that report; this lets us work out how far it has played since.
+static SERVER_OFFSET_MS: AtomicI64 = AtomicI64::new(0);
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+/// Measures the server's clock from the `Date` header of a public endpoint (1 s resolution, so +0.5 s evens it out).
+pub async fn sync_clock(s: &JfSession) {
+    let url = format!("{}/System/Info/Public", s.server_url.trim_end_matches('/'));
+    let Ok(resp) = super::http().get(url).send().await else { return };
+    let Some(date) = resp.headers().get(reqwest::header::DATE).and_then(|v| v.to_str().ok()) else { return };
+    if let Ok(d) = chrono::DateTime::parse_from_rfc2822(date) {
+        SERVER_OFFSET_MS.store(d.timestamp_millis() + 500 - now_ms(), Ordering::SeqCst);
+    }
+}
+
+/// The reported position moved forward by the time since the device last checked in (only while playing).
+fn aged_position(o: &Value, position_ms: i64, paused: bool, has_item: bool) -> i64 {
+    if paused || !has_item {
+        return position_ms;
+    }
+    let checkin = o
+        .get("LastPlaybackCheckIn")
+        .and_then(Value::as_str)
+        .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+        .map(|d| d.timestamp_millis());
+    match checkin {
+        Some(c) => {
+            let age = now_ms() + SERVER_OFFSET_MS.load(Ordering::SeqCst) - c;
+            if (0..120_000).contains(&age) { position_ms + age } else { position_ms }
+        }
+        None => position_ms,
+    }
+}
 
 /// Another device that can be controlled.
 #[derive(Debug, Clone, Serialize)]
@@ -147,6 +183,9 @@ async fn run(app: &AppHandle, s: &JfSession) -> u64 {
         let _ = tx.send(sessions_start());
     }
 
+    sync_clock(s).await;
+    let mut clock = tokio::time::interval(Duration::from_secs(60));
+    clock.tick().await;
     let mut keep = tokio::time::interval(Duration::from_secs(30));
     let mut check = tokio::time::interval(Duration::from_secs(5));
     loop {
@@ -173,6 +212,9 @@ async fn run(app: &AppHandle, s: &JfSession) -> u64 {
                 if write.send(Message::Text(r#"{"MessageType":"KeepAlive"}"#.into())).await.is_err() {
                     break;
                 }
+            },
+            _ = clock.tick() => {
+                sync_clock(s).await;
             },
             _ = check.tick() => {
                 // Signed out or switched account: drop this socket so the loop reconnects with the new session.
@@ -318,7 +360,13 @@ fn parse_sessions(s: &JfSession, arr: &[Value]) -> Vec<ConnectSession> {
                 artist: if video { None } else { nonblank(artists.join(", ")) },
                 cover: if video { None } else { cover },
                 item_id: if video { None } else { item.and_then(|i| nonblank(str_field(i, "Id"))) },
-                position_ms: ps.and_then(|p| p.get("PositionTicks")).and_then(Value::as_i64).unwrap_or(0) / 10_000,
+                position_ms: {
+                    let dur = item.and_then(|i| i.get("RunTimeTicks")).and_then(Value::as_i64).unwrap_or(0) / 10_000;
+                    let raw = ps.and_then(|p| p.get("PositionTicks")).and_then(Value::as_i64).unwrap_or(0) / 10_000;
+                    let paused = ps.and_then(|p| p.get("IsPaused")).and_then(Value::as_bool).unwrap_or(false);
+                    let p = aged_position(o, raw, paused, item.is_some());
+                    if dur > 0 { p.min(dur) } else { p }
+                },
                 duration_ms: item.and_then(|i| i.get("RunTimeTicks")).and_then(Value::as_i64).unwrap_or(0) / 10_000,
                 paused: ps.and_then(|p| p.get("IsPaused")).and_then(Value::as_bool).unwrap_or(false),
                 queue_ids,
