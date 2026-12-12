@@ -16,7 +16,7 @@ use regex::Regex;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 
-use super::taste::{self, artists_of, key_of, tnorm, Profile};
+use super::taste::{self, artists_of, tnorm, Profile};
 use crate::integrations::jellyfin::{self as jf, client, client::DjQuery, JfSession, JfTrackDto};
 
 const DAY_MS: i64 = 86_400_000;
