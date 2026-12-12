@@ -178,7 +178,18 @@ class ConnectStore {
     }
   }
 
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+
+  /** While controlling a device, ask the server for its state every 2 s as well as listening to the live pushes, so a pause or skip on that device shows up quickly. */
+  private pollNow = async () => {
+    if (!this.targetId) return;
+    const l = await ipcInvoke<ConnectSession[]>('jf_connect_sessions');
+    if (l) this.onSessions(l);
+  };
+
   private setTarget(id: string | null) {
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    this.pollTimer = id ? setInterval(() => void this.pollNow(), 2000) : null;
     this.targetId = id;
     this.missing = 0;
     this.idle = 0;
@@ -190,7 +201,20 @@ class ConnectStore {
 
   private act(action: string, positionMs?: number) {
     const id = this.targetId;
-    if (id) void ipcInvoke('jf_connect_control', { sessionId: id, action, positionMs: positionMs ?? null });
+    if (!id) return;
+    // Show the result straight away; the next server update confirms it.
+    const t = this.target;
+    if (t && (action === 'toggle' || action === 'play' || action === 'pause')) {
+      const paused = action === 'toggle' ? !t.paused : action === 'pause';
+      this.sessions = this.sessions.map((x) => (x.id === id ? { ...x, paused, positionMs: Math.round(this.remotePosSec * 1000) } : x));
+      this.stampAt = Date.now();
+    } else if (t && action === 'seek' && positionMs !== undefined) {
+      this.sessions = this.sessions.map((x) => (x.id === id ? { ...x, positionMs } : x));
+      this.stampAt = Date.now();
+    }
+    void ipcInvoke('jf_connect_control', { sessionId: id, action, positionMs: positionMs ?? null }).then(() => {
+      setTimeout(() => void this.pollNow(), 500);
+    });
   }
 
   /** Controls for the panel's own transport. */
