@@ -54,6 +54,21 @@ class ConnectStore {
   private idle = 0;
   private noAutoUntil = 0;
 
+  /** What the UI should show as "now playing": the controlled device's song when controlling, else the local one. */
+  get shownTrack(): Track | null {
+    return this.target ? this.remoteTrack : playerStore.currentTrack;
+  }
+  get shownPlaying(): boolean {
+    const t = this.target;
+    return t ? !t.paused : playerStore.isPlaying;
+  }
+  get shownPosition(): number {
+    return this.target ? this.remotePosSec : playerStore.positionSec;
+  }
+  get shownDuration(): number {
+    return this.target ? this.remoteDurSec : playerStore.durationSec;
+  }
+
   /** The controlled device with its latest state, or null when playing here. */
   get target(): ConnectSession | null {
     return this.sessions.find((s) => s.id === this.targetId) ?? null;

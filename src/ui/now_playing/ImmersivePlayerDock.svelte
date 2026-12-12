@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { connectStore } from '$src/state/connect.svelte';
   import { toggleTrackLike } from '$src/app/trackActions';
   import { libraryStore } from '$src/state/library.svelte';
   import { formatDuration, playerStore } from '$src/state/player.svelte';
@@ -8,12 +9,12 @@
   import WaveIcon, { type WaveIconName } from '$src/ui/theme/WaveIcon.svelte';
   import { immersiveState } from './immersive.svelte';
 
-  let track = $derived(playerStore.currentTrack);
+  let track = $derived(connectStore.shownTrack);
   let liked = $derived(track ? libraryStore.isLiked(track.id, track) : false);
 
   let seekDragSec = $state<number | null>(null);
-  let position = $derived(seekDragSec ?? playerStore.positionSec);
-  let duration = $derived(playerStore.durationSec);
+  let position = $derived(seekDragSec ?? connectStore.shownPosition);
+  let duration = $derived(connectStore.shownDuration);
 
   let volRatio = $derived(playerStore.muted ? 0 : Math.min(1, Math.max(0, playerStore.volume)));
   let volumeIcon = $derived<WaveIconName>(
@@ -108,13 +109,13 @@
               pingControls();
               playerStore.togglePlay();
             }}
-            use:waveTooltip={playerStore.isPlaying ? 'Pause (Space)' : 'Play (Space)'}
-            aria-label={playerStore.isPlaying ? 'Pause' : 'Play'}
+            use:waveTooltip={connectStore.shownPlaying ? 'Pause (Space)' : 'Play (Space)'}
+            aria-label={connectStore.shownPlaying ? 'Pause' : 'Play'}
           >
-            {#if playerStore.isBuffering}
+            {#if (!connectStore.target && playerStore.isBuffering)}
               <span class="immersive-spinner" aria-hidden="true"></span>
             {:else}
-              <WaveIcon name={playerStore.isPlaying ? 'pause' : 'play'} size={15} filled />
+              <WaveIcon name={connectStore.shownPlaying ? 'pause' : 'play'} size={15} filled />
             {/if}
           </button>
 

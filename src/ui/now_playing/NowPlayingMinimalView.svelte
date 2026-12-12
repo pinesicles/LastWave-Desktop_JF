@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { connectStore } from '$src/state/connect.svelte';
   import KaraokeLyricsView from '$src/features/lyrics/KaraokeLyricsView.svelte';
   import { featuresStore } from '$src/state/features.svelte';
   import { musicVideoStore } from '$src/state/musicVideo.svelte';
@@ -23,7 +24,7 @@
 
   let { active = true, lyricsVisible = true, videoUrls, ambientArtworkUrl, onArtworkLoad, onToggleLyrics, onClose }: Props = $props();
 
-  let track = $derived(playerStore.currentTrack);
+  let track = $derived(connectStore.shownTrack);
   let doc = $derived(track ? featuresStore.getLyrics(track.id) : null);
   let lyricsMissing = $derived(
     !featuresStore.lyricsLoading &&

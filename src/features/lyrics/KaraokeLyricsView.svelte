@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { connectStore } from '$src/state/connect.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { dismissFlyout } from '$src/app/accessibility';
   import {
@@ -51,7 +52,7 @@
     onClose,
   }: Props = $props();
 
-  let track = $derived(playerStore.currentTrack);
+  let track = $derived(connectStore.shownTrack);
   let doc = $derived(track ? featuresStore.getLyrics(track.id) : null);
   let errorMsg = $derived(track ? featuresStore.lyricsErrorByTrack[track.id] : undefined);
   let offsetMs = $derived(track ? featuresStore.getLyricsOffset(track.id) : 0);
@@ -70,7 +71,7 @@
   // only the explicit in-app Reduce Motion toggle suppresses lyrics motion, while
   // Performance Mode turns off word-by-word karaoke (`isWordKaraoke`).
   let reduceMotion = $derived(settingsStore.reduceMotion);
-  let playbackAdvancing = $derived(playerStore.isPlaying && !playerStore.isBuffering);
+  let playbackAdvancing = $derived(connectStore.shownPlaying && !(!connectStore.target && playerStore.isBuffering));
 
   // Follow-scroll & Multi-line Share Card selection state
   let following = $state(true);
@@ -161,7 +162,7 @@
     const seekRev = playerStore.seekRevision;
     const speed = playerStore.speed > 0 ? playerStore.speed : 1;
     const playing = playbackAdvancing;
-    const audioMs = playerStore.positionSec * 1000;
+    const audioMs = connectStore.shownPosition * 1000;
     const now = performance.now();
     const predicted = currentClockAudioMs(now);
     const hardChange =

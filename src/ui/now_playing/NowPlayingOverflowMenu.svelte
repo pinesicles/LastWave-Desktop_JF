@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { connectStore } from '$src/state/connect.svelte';
   import { clampSubmenu, dismissFlyout } from '$src/app/accessibility';
   import {
     featuresStore,
@@ -45,7 +46,7 @@
   let hoverTimer: ReturnType<typeof setTimeout> | null = null;
   let closeSubTimer: ReturnType<typeof setTimeout> | null = null;
 
-  let track = $derived(playerStore.currentTrack);
+  let track = $derived(connectStore.shownTrack);
   let offsetMs = $derived(track ? featuresStore.getLyricsOffset(track.id) : 0);
 
   let resolvedSource = $derived(

@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { connectStore } from '$src/state/connect.svelte';
   import { windowState } from '$src/app/window.svelte';
   import { ipcInvoke } from '$src/lib/ipc';
-  import { playerStore } from '$src/state/player.svelte';
   import { servicesStore } from '$src/state/jellywaveServices.svelte';
   import Buttons from '$src/ui/components/Buttons.svelte';
   import { waveSmoothScroll } from '$src/ui/theme/smoothScroll';
@@ -18,7 +18,7 @@
     geniusUrl?: string | null;
   }
 
-  const track = $derived(playerStore.currentTrack);
+  const track = $derived(connectStore.shownTrack);
   let data = $state<Behind | null>(null);
   let loading = $state(false);
   let shownFor = '';

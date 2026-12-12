@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { connectStore } from '$src/state/connect.svelte';
   import { onMount } from 'svelte';
   import { router } from '$src/app/router.svelte';
   import KaraokeLyricsView from '$src/features/lyrics/KaraokeLyricsView.svelte';
@@ -20,8 +21,13 @@
 
   let { active = true }: { active?: boolean } = $props();
 
-  let track = $derived(playerStore.currentTrack);
-  let nextTrack = $derived(playerStore.queue[playerStore.currentIndex + 1] ?? null);
+  let track = $derived(connectStore.shownTrack);
+  let nextTrack = $derived(connectStore.target ? null : (playerStore.queue[playerStore.currentIndex + 1] ?? null));
+  // Lyrics normally load when the local player changes song; do it here for the controlled device's song too.
+  $effect(() => {
+    const t = connectStore.target ? connectStore.shownTrack : null;
+    if (t) void featuresStore.fetchLyricsForTrack(t);
+  });
   let doc = $derived(track ? featuresStore.getLyrics(track.id) : null);
   let lyricsMissing = $derived(
     !featuresStore.lyricsLoading &&
