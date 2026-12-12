@@ -14,6 +14,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use tokio::sync::mpsc;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::header::{AUTHORIZATION, USER_AGENT};
 use tokio_tungstenite::tungstenite::Message;
 
 use super::{client, JfSession, JfTrackDto};
@@ -104,7 +106,25 @@ async fn run(app: &AppHandle, s: &JfSession) -> u64 {
     let began = std::time::Instant::now();
     // wss:// needs a process-wide TLS provider; without one rustls panics (and this task would die silently).
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let ws = match tokio::time::timeout(Duration::from_secs(12), tokio_tungstenite::connect_async(ws_url(s))).await {
+    // Reverse proxies and firewalls (Cloudflare, nginx rules) often refuse a websocket upgrade that has no User-Agent,
+    // which is why the plain request fails with 403 while the phone's (OkHttp) works. Send the same headers as the REST calls.
+    let request = match ws_url(s).into_client_request() {
+        Ok(mut r) => {
+            let h = r.headers_mut();
+            if let Ok(v) = format!("JellyWave/{} (Desktop)", env!("CARGO_PKG_VERSION")).parse() {
+                h.insert(USER_AGENT, v);
+            }
+            if let Ok(v) = client::auth_header(&s.device_id, Some(&s.token)).parse() {
+                h.insert(AUTHORIZATION, v);
+            }
+            r
+        }
+        Err(e) => {
+            let _ = app.emit("jf-connect-error", format!("Bad server address: {e}"));
+            return 0;
+        }
+    };
+    let ws = match tokio::time::timeout(Duration::from_secs(12), tokio_tungstenite::connect_async(request)).await {
         Ok(Ok((ws, _))) => ws,
         Ok(Err(e)) => {
             let _ = app.emit("jf-connect-error", format!("Couldn't open the live connection: {e}"));
