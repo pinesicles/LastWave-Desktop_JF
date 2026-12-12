@@ -25,9 +25,10 @@
   import { servicesStore, type Leftover } from '$src/state/jellywaveServices.svelte';
   import { mapYtTrack } from '$src/state/library.svelte';
   import { ipcInvoke } from '$src/lib/ipc';
+  import TastePanel from './TastePanel.svelte';
   import ServicesPanel from './ServicesPanel.svelte';
 
-  type Section = 'library' | 'server';
+  type Section = 'library' | 'taste' | 'server';
   type Tab = 'songs' | 'albums' | 'artists' | 'playlists' | 'favourites';
   type View =
     | { kind: 'root' }
@@ -44,6 +45,7 @@
   ];
   const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
     { id: 'library', label: 'Library' },
+    { id: 'taste', label: 'Taste' },
     { id: 'server', label: 'Server' },
   ];
   const PAGE = 120;
@@ -350,7 +352,9 @@
     </div>
 
     <div use:waveSmoothScroll class="lw-scroll flex-1 px-6 py-4 pb-10 md:px-8">
-      {#if section === 'server'}
+      {#if section === 'taste'}
+        <TastePanel />
+      {:else if section === 'server'}
         {@render serverPanel()}
       {:else if query.trim()}
         {#if results}

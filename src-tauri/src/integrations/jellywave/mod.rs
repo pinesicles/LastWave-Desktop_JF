@@ -8,6 +8,7 @@ pub mod dropped_needle;
 pub mod genius;
 pub mod leftovers;
 pub mod listenbrainz;
+pub mod taste;
 
 use serde_json::Value;
 

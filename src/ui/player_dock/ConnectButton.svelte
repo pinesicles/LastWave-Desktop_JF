@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { dismissFlyout } from '$src/app/accessibility';
   import { connectStore } from '$src/state/connect.svelte';
+  import { tasteStore } from '$src/state/taste.svelte';
   import { jellyfinStore } from '$src/state/jellyfin.svelte';
   import Artwork from '$src/ui/components/Artwork.svelte';
   import Buttons from '$src/ui/components/Buttons.svelte';
@@ -10,7 +11,9 @@
 
   let open = $state(false);
 
-  onMount(() => void jellyfinStore.refresh());
+  onMount(() => {
+    void jellyfinStore.refresh().then(() => tasteStore.start());
+  });
   $effect(() => {
     if (jellyfinStore.linked) void connectStore.start();
   });

@@ -241,3 +241,63 @@ pub async fn behind_load(
     let q = behind::Query { title: &title, artist: &artist, item_id: item_id.as_deref(), duration_ms };
     Ok(behind::load(&state.http, &state.secure, &state.prefs, &q, force.unwrap_or(false)).await)
 }
+
+// ---- Taste engine -------------------------------------------------------------------------------
+
+use crate::integrations::jellywave::taste::{self, Learned, SyncReport};
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn taste_record(
+    title: String,
+    artist: String,
+    album: String,
+    item_id: Option<String>,
+    position_ms: i64,
+    duration_ms: i64,
+    completed: bool,
+) -> CmdResult<()> {
+    let key = taste::key_of(item_id.as_deref(), &artist, &title);
+    let mut genres = taste::cached_genres(&key).unwrap_or_default();
+    if genres.is_empty() {
+        if let (Some(id), Ok(s)) = (item_id.as_deref(), jf::require_session()) {
+            let ids = vec![jf::plain_id(id).to_string()];
+            if let Ok(r) = jf::client::items_by_ids(jf::http(), &s, &ids).await {
+                genres = r.items.first().map(|i| i.genres.iter().map(|g| taste::tnorm(g)).filter(|g| !g.is_empty()).collect()).unwrap_or_default();
+                taste::remember_genres(&key, &genres);
+            }
+        }
+    }
+    taste::record(&key, &title, &artist, &album, genres, position_ms, duration_ms, completed);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn taste_feedback(kind: String, entities: Vec<String>) {
+    taste::feedback(&kind, entities);
+}
+
+#[tauri::command]
+pub fn taste_forget(entity: String) {
+    taste::forget(&entity);
+}
+
+#[tauri::command]
+pub fn taste_restore_forgotten() {
+    taste::restore_forgotten();
+}
+
+#[tauri::command]
+pub fn taste_reset() {
+    taste::reset();
+}
+
+#[tauri::command]
+pub fn taste_learned() -> Learned {
+    taste::learned()
+}
+
+#[tauri::command]
+pub async fn taste_sync(state: State<'_, AppState>) -> CmdResult<SyncReport> {
+    taste::sync(&state.http).await
+}
