@@ -36,7 +36,7 @@ class WindowState {
   isAlwaysOnTop = $state(false);
   isMiniPlayer = $state(false);
   railExpanded = $state(false);
-  activeRightPanel = $state<'none' | 'queue' | 'eq' | 'output'>('none');
+  activeRightPanel = $state<'none' | 'queue' | 'eq' | 'output' | 'behind'>('none');
   commandPaletteOpen = $state(false);
   updateDialogOpen = $state(false);
   /** Result of the last update check: a release, `null` when up to date, `undefined` before any check. */
@@ -66,7 +66,7 @@ class WindowState {
     this.railExpanded = !this.railExpanded;
   }
 
-  toggleRightPanel(panel: 'queue' | 'eq' | 'output') {
+  toggleRightPanel(panel: 'queue' | 'eq' | 'output' | 'behind') {
     this.activeRightPanel = this.activeRightPanel === panel ? 'none' : panel;
   }
 

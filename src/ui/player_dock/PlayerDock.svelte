@@ -10,6 +10,7 @@
   import { formatDuration, playerStore } from '$src/state/player.svelte';
   import { settingsStore } from '$src/state/settings.svelte';
   import Artwork from '$src/ui/components/Artwork.svelte';
+  import ConnectButton from './ConnectButton.svelte';
   import Buttons from '$src/ui/components/Buttons.svelte';
   import Input from '$src/ui/components/Input.svelte';
   import WaveSlider from '$src/ui/components/WaveSlider.svelte';
@@ -505,6 +506,19 @@
         </div>
       {/if}
     </div>
+
+    <ConnectButton />
+
+    <button
+      type="button"
+      class="dock-glyph dock-press"
+      onclick={() => windowState.toggleRightPanel('behind')}
+      use:waveTooltip={'Behind the song'}
+      aria-label="Behind the song"
+      aria-pressed={windowState.activeRightPanel === 'behind'}
+    >
+      <WaveIcon name="sparkles" size={15} />
+    </button>
 
     <button
       type="button"

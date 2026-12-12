@@ -6,6 +6,7 @@
   const loadJamPage = once(() => import('$src/ui/jam/JamPage.svelte'));
   const loadSupportPages = once(() => import('$src/ui/misc/SupportPages.svelte'));
   const loadPodcastsPage = once(() => import('$src/ui/podcasts/PodcastsPage.svelte'));
+  const loadJellyfinPage = once(() => import('$src/ui/jellyfin/JellyfinPage.svelte'));
   const loadSettingsPage = once(() => import('$src/ui/settings/SettingsPage.svelte'));
   const loadStatsPage = once(() => import('$src/ui/stats/StatsPage.svelte'));
   const loadStorePage = once(() => import('$src/ui/store/StorePage.svelte'));
@@ -40,6 +41,7 @@
   import NowPlayingPage from '$src/ui/now_playing/NowPlayingPage.svelte';
   import { immersiveState } from '$src/ui/now_playing/immersive.svelte';
   import PlayerDock from '$src/ui/player_dock/PlayerDock.svelte';
+  import BehindPanel from '$src/ui/behind/BehindPanel.svelte';
   import QueuePanel from '$src/ui/queue/QueuePanel.svelte';
   import MoodPage from '$src/ui/moods/MoodPage.svelte';
   import SearchPage from '$src/ui/search/SearchPage.svelte';
@@ -86,6 +88,7 @@
           router.path !== '/genres' &&
           !router.matches('/genre') &&
           router.path !== '/podcasts' &&
+          router.path !== '/jellyfin' &&
           router.path !== '/library' &&
           router.path !== '/playlists' &&
           !router.matches('/playlist') &&
@@ -251,6 +254,8 @@
               <GenresPage />
             {:else if router.matches('/genre')}
               <GenreDetailPage genreId={router.segment(1)} />
+            {:else if router.path === '/jellyfin'}
+              {#await loadJellyfinPage() then { default: JellyfinPage }}<JellyfinPage />{/await}
             {:else if router.path === '/podcasts'}
               {#await loadPodcastsPage() then { default: PodcastsPage }}<PodcastsPage />{/await}
             {:else if router.path === '/library'}
@@ -312,6 +317,8 @@
                   <QueuePanel />
                 {:else if panel === 'eq'}
                   <EqualizerPanel />
+                {:else if panel === 'behind'}
+                  <BehindPanel />
                 {:else if panel === 'output'}
                   <OutputPathSheet />
                 {/if}

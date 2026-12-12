@@ -125,7 +125,14 @@ function fromPlayableTrack(item: BackendPlayableTrack, fallbackIdx: number): Tra
 export type PlayerEventType = 'trackChange' | 'playState' | 'progress' | 'queueUpdate';
 type Listener<T = unknown> = (payload: T) => void;
 
+/** Lets Jelly Connect steer another device: while one is selected, transport calls go there instead of the local engine. */
+export interface RemoteHook {
+  control(cmd: 'toggle' | 'play' | 'pause' | 'next' | 'previous' | 'seek', arg?: number): boolean;
+  playTracks(tracks: Track[], start: number): boolean;
+}
+
 class PlayerStore {
+  remoteHook: RemoteHook | null = null;
   queue = $state<Track[]>([]);
   currentIndex = $state(0);
   isPlaying = $state(false);
@@ -362,6 +369,7 @@ class PlayerStore {
   }
 
   playTrack(track: Track, list?: Track[]) {
+    if (list && list.length > 0 && this.remoteHook?.playTracks(list, Math.max(0, list.findIndex((t) => t.id === track.id)))) return;
     if (list && list.length > 0) {
       this.queue = [...list];
       const idx = this.queue.findIndex((t) => t.id === track.id);
@@ -398,12 +406,14 @@ class PlayerStore {
   }
 
   togglePlay() {
+    if (this.remoteHook?.control('toggle')) return;
     this.isPlaying = !this.isPlaying;
     void ipcInvoke('player_toggle');
     this.emit('playState', { isPlaying: this.isPlaying });
   }
 
   play() {
+    if (this.remoteHook?.control('play')) return;
     if (this.isPlaying) return;
     this.isPlaying = true;
     void ipcInvoke('player_resume');
@@ -411,6 +421,7 @@ class PlayerStore {
   }
 
   pause() {
+    if (this.remoteHook?.control('pause')) return;
     if (!this.isPlaying) return;
     this.isPlaying = false;
     void ipcInvoke('player_pause');
@@ -418,6 +429,7 @@ class PlayerStore {
   }
 
   seek(sec: number) {
+    if (this.remoteHook?.control('seek', Math.round(sec * 1000))) return;
     const clamped = Math.max(0, Math.min(this.durationSec, sec));
     this.positionSec = clamped;
     this.seekRevision += 1;
@@ -428,6 +440,7 @@ class PlayerStore {
   }
 
   next() {
+    if (this.remoteHook?.control('next')) return;
     if (this.queue.length === 0) return;
     void ipcInvoke('player_next');
     if (this.shuffle && this.queue.length > 1) {
@@ -450,6 +463,7 @@ class PlayerStore {
   }
 
   previous() {
+    if (this.remoteHook?.control('previous')) return;
     void ipcInvoke('player_previous');
     if (this.positionSec > 3) {
       this.seek(0);

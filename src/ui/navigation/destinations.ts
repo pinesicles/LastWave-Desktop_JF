@@ -16,6 +16,7 @@ export const NAV_DESTINATIONS: NavDestination[] = [
 
   { id: 'podcasts', route: '/podcasts', labelKey: 'navPodcasts', fallbackLabel: 'Podcasts', icon: 'podcast', group: 'collection' },
   { id: 'playlists', route: '/playlists', labelKey: 'navPlaylists', fallbackLabel: 'Playlists', icon: 'playlists', group: 'collection' },
+  { id: 'jellyfin', route: '/jellyfin', labelKey: 'navJellyfin', fallbackLabel: 'Jellyfin', icon: 'cloud', group: 'collection' },
 
   { id: 'library', route: '/library', labelKey: 'navLibrary', fallbackLabel: 'Library', icon: 'library', group: 'offline' },
 
