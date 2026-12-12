@@ -177,8 +177,8 @@ pub fn jf_connect_start(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-pub fn jf_connect_watch(on: bool) {
-    connect::set_watch(on);
+pub fn jf_connect_watch(on: bool, fast: Option<bool>) {
+    connect::set_watch(on, fast.unwrap_or(false));
 }
 
 #[tauri::command]
@@ -210,8 +210,14 @@ pub async fn jf_connect_play(
 }
 
 #[tauri::command]
-pub async fn jf_connect_report(kind: String, item_id: String, position_ms: i64, paused: bool) -> CmdResult<()> {
-    connect::report(&kind, &item_id, position_ms, paused).await
+pub async fn jf_connect_report(
+    kind: String,
+    item_id: String,
+    position_ms: i64,
+    paused: bool,
+    queue_ids: Option<Vec<String>>,
+) -> CmdResult<()> {
+    connect::report(&kind, &item_id, position_ms, paused, &queue_ids.unwrap_or_default()).await
 }
 
 #[tauri::command]

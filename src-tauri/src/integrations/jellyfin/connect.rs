@@ -18,11 +18,15 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::{client, JfSession, JfTrackDto};
 
-const SESSIONS_START: &str = r#"{"MessageType":"SessionsStart","Data":"0,3000"}"#;
+fn sessions_start() -> String {
+    let ms = if WATCH_FAST.load(Ordering::SeqCst) { 2000 } else { 6000 };
+    format!(r#"{{"MessageType":"SessionsStart","Data":"0,{ms}"}}"#)
+}
 const SESSIONS_STOP: &str = r#"{"MessageType":"SessionsStop"}"#;
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 static WATCH: AtomicBool = AtomicBool::new(false);
+static WATCH_FAST: AtomicBool = AtomicBool::new(false);
 static OUT: Mutex<Option<mpsc::UnboundedSender<String>>> = Mutex::new(None);
 static PLAY_SESSION: OnceLock<String> = OnceLock::new();
 
@@ -53,10 +57,16 @@ fn send(msg: &str) {
     }
 }
 
-/// Starts (or stops) the stream of device updates. The UI turns it on while it wants to show devices.
-pub fn set_watch(on: bool) {
+/// Starts (or stops) the stream of device updates: every 6 s in the background, every 2 s while the device list
+/// or a controlled device is on screen (`fast`).
+pub fn set_watch(on: bool, fast: bool) {
     WATCH.store(on, Ordering::SeqCst);
-    send(if on { SESSIONS_START } else { SESSIONS_STOP });
+    WATCH_FAST.store(fast, Ordering::SeqCst);
+    if on {
+        send(&sessions_start());
+    } else {
+        send(SESSIONS_STOP);
+    }
 }
 
 fn ws_url(s: &JfSession) -> String {
@@ -103,7 +113,7 @@ async fn run(app: &AppHandle, s: &JfSession) -> u64 {
     let _ = app.emit("jf-connect-state", true);
     register(s).await;
     if WATCH.load(Ordering::SeqCst) {
-        let _ = tx.send(SESSIONS_START.to_string());
+        let _ = tx.send(sessions_start());
     }
 
     let mut keep = tokio::time::interval(Duration::from_secs(30));
@@ -111,7 +121,12 @@ async fn run(app: &AppHandle, s: &JfSession) -> u64 {
     loop {
         tokio::select! {
             msg = read.next() => match msg {
-                Some(Ok(Message::Text(t))) => handle(app, s, t.as_str()),
+                Some(Ok(Message::Text(t))) => {
+                    if let Some(secs) = handle(app, s, t.as_str()) {
+                        // The server tells us how often it wants a keep-alive (half of its timeout).
+                        keep = tokio::time::interval(Duration::from_secs(secs.clamp(5, 60)));
+                    }
+                }
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
                 _ => {}
             },
@@ -155,24 +170,28 @@ async fn register(s: &JfSession) {
     let _ = client::raw_post(super::http(), s, "Sessions/Capabilities/Full", &[], Some(caps)).await;
 }
 
-fn handle(app: &AppHandle, s: &JfSession, text: &str) {
-    let Ok(v) = serde_json::from_str::<Value>(text) else { return };
+fn handle(app: &AppHandle, s: &JfSession, text: &str) -> Option<u64> {
+    let v = serde_json::from_str::<Value>(text).ok()?;
     let data = v.get("Data");
     match v.get("MessageType").and_then(Value::as_str).unwrap_or("") {
+        "ForceKeepAlive" => {
+            let timeout = data.and_then(Value::as_u64).unwrap_or(60);
+            return Some(timeout / 2);
+        }
         "Sessions" => {
             if let Some(arr) = data.and_then(Value::as_array) {
                 let _ = app.emit("jf-connect-sessions", parse_sessions(s, arr));
             }
         }
         "Play" => {
-            let Some(d) = data else { return };
+            let d = data?;
             let ids: Vec<String> = d
                 .get("ItemIds")
                 .and_then(Value::as_array)
                 .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
                 .unwrap_or_default();
             if ids.is_empty() {
-                return;
+                return None;
             }
             let _ = app.emit(
                 "jf-connect-play",
@@ -185,7 +204,7 @@ fn handle(app: &AppHandle, s: &JfSession, text: &str) {
             );
         }
         "Playstate" => {
-            let Some(d) = data else { return };
+            let d = data?;
             let _ = app.emit(
                 "jf-connect-playstate",
                 json!({
@@ -195,7 +214,7 @@ fn handle(app: &AppHandle, s: &JfSession, text: &str) {
             );
         }
         "GeneralCommand" => {
-            let Some(d) = data else { return };
+            let d = data?;
             if d.get("Name").and_then(Value::as_str) == Some("SetVolume") {
                 let vol = d
                     .get("Arguments")
@@ -209,6 +228,7 @@ fn handle(app: &AppHandle, s: &JfSession, text: &str) {
         }
         _ => {}
     }
+    None
 }
 
 fn str_field(v: &Value, key: &str) -> String {
@@ -341,7 +361,7 @@ pub async fn play_on(
 }
 
 /// Tells the server what this desktop is playing (`start`, `progress`, `stop`).
-pub async fn report(kind: &str, item_id: &str, position_ms: i64, paused: bool) -> Result<(), String> {
+pub async fn report(kind: &str, item_id: &str, position_ms: i64, paused: bool, queue_ids: &[String]) -> Result<(), String> {
     let s = super::require_session()?;
     let path = match kind {
         "start" => "Sessions/Playing",
@@ -349,6 +369,16 @@ pub async fn report(kind: &str, item_id: &str, position_ms: i64, paused: bool) -
         _ => "Sessions/Playing/Progress",
     };
     let id = super::plain_id(item_id);
+    // The whole queue in order (capped), so other devices can show and control it.
+    let queue: Vec<Value> = queue_ids
+        .iter()
+        .take(300)
+        .enumerate()
+        .map(|(i, q)| {
+            let q = super::plain_id(q);
+            json!({ "Id": q, "PlaylistItemId": format!("{i}-{q}") })
+        })
+        .collect();
     let ps = PLAY_SESSION.get_or_init(|| uuid::Uuid::new_v4().to_string());
     let body = json!({
         "ItemId": id,
@@ -359,6 +389,7 @@ pub async fn report(kind: &str, item_id: &str, position_ms: i64, paused: bool) -
         "PlayMethod": "DirectPlay",
         "PlaySessionId": ps,
         "QueueableMediaTypes": ["Audio"],
+        "NowPlayingQueue": queue,
     });
     client::raw_post(super::http(), &s, path, &[], Some(body)).await.map(|_| ())
 }

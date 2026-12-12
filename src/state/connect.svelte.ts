@@ -36,6 +36,10 @@ class ConnectStore {
   private lastQueue: string[] = [];
   private lastReportedId: string | null = null;
   private lastPaused = true;
+  private lastQueueSig = '';
+  private autoTarget = false;
+  private idle = 0;
+  private noAutoUntil = 0;
 
   /** The controlled device with its latest state, or null when playing here. */
   get target(): ConnectSession | null {
@@ -54,6 +58,8 @@ class ConnectStore {
     await ipcInvoke('jf_connect_start');
     playerStore.on('trackChange', () => void this.report());
     playerStore.on('playState', () => void this.report());
+    playerStore.on('queueUpdate', () => void this.report());
+    this.applyWatch();
     setInterval(() => void this.heartbeat(), 10_000);
     void this.report();
   }
@@ -67,15 +73,33 @@ class ConnectStore {
   }
 
   private applyWatch() {
-    const on = this.panelOpen || this.targetId !== null;
-    void ipcInvoke('jf_connect_watch', { on });
-    if (on) void ipcInvoke<ConnectSession[]>('jf_connect_sessions').then((l) => l && this.onSessions(l));
+    // Always watching (slowly) so a device that starts playing is noticed; faster while the list or a target is on screen.
+    const fast = this.panelOpen || this.targetId !== null;
+    void ipcInvoke('jf_connect_watch', { on: true, fast });
+    if (fast) void ipcInvoke<ConnectSession[]>('jf_connect_sessions').then((l) => l && this.onSessions(l));
   }
 
   private onSessions(list: ConnectSession[]) {
     this.sessions = list;
-    if (this.targetId) {
-      if (list.some((s) => s.id === this.targetId)) this.missing = 0;
+    if (!this.targetId) {
+      // Music is playing on another device while this one is quiet: show and control that one.
+      const p = list.find((x) => x.itemId && !x.video && !x.paused);
+      if (p && !playerStore.isPlaying && Date.now() > this.noAutoUntil) {
+        this.autoTarget = true;
+        this.setTarget(p.id);
+      }
+      return;
+    }
+    {
+      const cur = list.find((x) => x.id === this.targetId);
+      if (cur && (this.autoTarget || cur.video)) {
+        this.idle = cur.video || (this.autoTarget && !cur.itemId) ? this.idle + 1 : 0;
+        if (this.idle >= 3) {
+          this.setTarget(null);
+          return;
+        }
+      }
+      if (cur) this.missing = 0;
       else if (++this.missing >= 5) {
         const name = this.target?.name ?? 'the device';
         this.note = `Lost connection to ${name}`;
@@ -87,6 +111,8 @@ class ConnectStore {
   private setTarget(id: string | null) {
     this.targetId = id;
     this.missing = 0;
+    this.idle = 0;
+    if (id === null) this.autoTarget = false;
     this.applyWatch();
   }
 
@@ -115,6 +141,7 @@ class ConnectStore {
   /** Moves playback to [device]: this queue continues there from the same spot and this computer goes quiet. */
   async playOn(device: ConnectSession) {
     this.note = null;
+    this.autoTarget = false;
     const prev = this.targetId;
     if (prev && prev !== device.id) await ipcInvoke('jf_connect_control', { sessionId: prev, action: 'stop', positionMs: null });
     // That device is already playing music and we aren't: just take over its controls.
@@ -143,6 +170,7 @@ class ConnectStore {
 
   /** Back to this computer's own queue, where it was left; the other device pauses. */
   backToHere() {
+    this.noAutoUntil = Date.now() + 8000;
     const id = this.targetId;
     this.setTarget(null);
     if (id) void ipcInvoke('jf_connect_control', { sessionId: id, action: 'pause', positionMs: null });
@@ -151,6 +179,7 @@ class ConnectStore {
 
   /** Brings playback here from where the other device is. */
   async playHere() {
+    this.noAutoUntil = Date.now() + 8000;
     const t = this.target;
     const id = this.targetId;
     this.setTarget(null);
@@ -234,25 +263,32 @@ class ConnectStore {
 
   // ---- telling the server what this computer plays ---------------------------------------
 
+  private queueIds(): string[] {
+    return playerStore.queue.map(jfId).filter((x): x is string => !!x).slice(0, 300);
+  }
+
   private async report() {
     if (this.targetId) return;
+    const queueIds = this.queueIds();
+    const sig = queueIds.join(',');
     const id = jfId(playerStore.currentTrack);
     const paused = !playerStore.isPlaying;
     const pos = Math.round(playerStore.positionSec * 1000);
     if (id !== this.lastReportedId) {
-      if (this.lastReportedId) await ipcInvoke('jf_connect_report', { kind: 'stop', itemId: this.lastReportedId, positionMs: pos, paused: true });
-      if (id) await ipcInvoke('jf_connect_report', { kind: 'start', itemId: id, positionMs: pos, paused });
-    } else if (id && paused !== this.lastPaused) {
-      await ipcInvoke('jf_connect_report', { kind: 'progress', itemId: id, positionMs: pos, paused });
+      if (this.lastReportedId) await ipcInvoke('jf_connect_report', { kind: 'stop', itemId: this.lastReportedId, positionMs: pos, paused: true, queueIds: [] });
+      if (id) await ipcInvoke('jf_connect_report', { kind: 'start', itemId: id, positionMs: pos, paused, queueIds });
+    } else if (id && (paused !== this.lastPaused || sig !== this.lastQueueSig)) {
+      await ipcInvoke('jf_connect_report', { kind: 'progress', itemId: id, positionMs: pos, paused, queueIds });
     }
     this.lastReportedId = id;
     this.lastPaused = paused;
+    this.lastQueueSig = sig;
   }
 
   private async heartbeat() {
     const id = jfId(playerStore.currentTrack);
     if (this.targetId || !id || !playerStore.isPlaying) return;
-    await ipcInvoke('jf_connect_report', { kind: 'progress', itemId: id, positionMs: Math.round(playerStore.positionSec * 1000), paused: false });
+    await ipcInvoke('jf_connect_report', { kind: 'progress', itemId: id, positionMs: Math.round(playerStore.positionSec * 1000), paused: false, queueIds: this.queueIds() });
   }
 }
 
