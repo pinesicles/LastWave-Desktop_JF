@@ -3,6 +3,7 @@
   import { djStore, type DjRequest } from '$src/state/dj.svelte';
   import { jellyfinStore } from '$src/state/jellyfin.svelte';
   import { playerStore } from '$src/state/player.svelte';
+  import { radioStore } from '$src/state/radio.svelte';
   import Artwork from '$src/ui/components/Artwork.svelte';
   import Buttons from '$src/ui/components/Buttons.svelte';
   import Input from '$src/ui/components/Input.svelte';
@@ -13,6 +14,7 @@
 
   onMount(() => {
     djStore.init();
+    radioStore.init();
     void jellyfinStore.refresh().then(() => djStore.loadChips());
   });
 
@@ -68,6 +70,24 @@
           <Buttons variant="chip" size="sm" disabled={djStore.busy} onclick={() => go({ kind: 'genre', name: g })}>{g}</Buttons>
         {/each}
       </div>
+
+      <section class="flex flex-col gap-2 rounded-[14px] border border-[var(--lw-outline-soft)] p-4">
+        <div class="flex items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <h3 class="text-[14px] font-semibold">Endless radio</h3>
+            <p class="text-[12px] text-[var(--lw-text-secondary)]">When the queue is about to end, keep adding songs from your library that fit what you like right now.</p>
+          </div>
+          <Buttons variant="toggle" size="sm" active={radioStore.enabled} onclick={() => radioStore.setEnabled(!radioStore.enabled)}>
+            {radioStore.enabled ? 'On' : 'Off'}
+          </Buttons>
+        </div>
+        <div class="flex items-center gap-2">
+          <Buttons size="sm" disabled={radioStore.busy} onclick={() => void radioStore.start()}>
+            {radioStore.busy ? 'Thinking…' : nowTrack ? 'Start radio from this song' : 'Start radio from my taste'}
+          </Buttons>
+          {#if radioStore.message}<span class="text-[12px] text-[var(--lw-text-secondary)]">{radioStore.message}</span>{/if}
+        </div>
+      </section>
 
       {#if djStore.message}
         <p class="text-[12.5px] text-[var(--lw-text-secondary)]">{djStore.message}</p>

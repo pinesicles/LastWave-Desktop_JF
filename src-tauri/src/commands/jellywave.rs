@@ -343,3 +343,8 @@ pub fn dj_moods() -> Vec<String> {
 pub fn dj_learn_mood(mood: String, genres: Vec<String>, delta: f32, artist: Option<String>, title: Option<String>) {
     dj::learn_mood(&mood, &genres, delta, artist.as_deref(), title.as_deref());
 }
+
+#[tauri::command]
+pub async fn radio_batch(state: State<'_, AppState>, queue_keys: Vec<String>, seed_id: Option<String>, limit: Option<usize>) -> CmdResult<Vec<dj::DjPick>> {
+    dj::radio_batch(&state.http, &queue_keys, seed_id.as_deref(), limit.unwrap_or(25)).await
+}

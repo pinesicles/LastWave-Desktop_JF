@@ -12,6 +12,7 @@
   import Artwork from '$src/ui/components/Artwork.svelte';
   import ConnectButton from './ConnectButton.svelte';
   import { djStore } from '$src/state/dj.svelte';
+  import { radioStore } from '$src/state/radio.svelte';
   import { connectStore } from '$src/state/connect.svelte';
   import Buttons from '$src/ui/components/Buttons.svelte';
   import Input from '$src/ui/components/Input.svelte';
@@ -22,6 +23,7 @@
   import WaveHaze from '$src/ui/theme/WaveHaze.svelte';
   import WaveIcon, { type WaveIconName } from '$src/ui/theme/WaveIcon.svelte';
 
+  radioStore.init();
   let remote = $derived(connectStore.target);
   let track = $derived(remote ? connectStore.remoteTrack : playerStore.currentTrack);
   let playing = $derived(remote ? !remote.paused : playerStore.isPlaying);

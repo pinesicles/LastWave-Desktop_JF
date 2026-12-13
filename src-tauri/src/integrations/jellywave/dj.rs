@@ -700,6 +700,87 @@ pub async fn plan(http: &Client, req: &Request, queue: &[String], avoid: &HashSe
     Ok(DjSet { theme: script::theme(req, &picks), picks })
 }
 
+/// Endless radio: the next songs from your library, seeded by the last song in the queue and by what you like right now.
+/// A fresh genre you haven't explored much is mixed in; at most two songs per artist in a batch.
+pub async fn radio_batch(http: &Client, queue: &[String], seed_id: Option<&str>, limit: usize) -> Result<Vec<DjPick>, String> {
+    use rand::seq::SliceRandom;
+    let s = jf::require_session()?;
+    let names = genre_names(http, &s).await;
+    let raw = |g: &str| names.iter().find(|n| tnorm(n) == g).cloned().unwrap_or_else(|| title_case(g));
+    let (profile, _) = taste::profile();
+
+    let mut pool: Vec<String> = match seed_id {
+        Some(id) => client::items_by_ids(http, &s, &[id.to_string()])
+            .await
+            .ok()
+            .and_then(|r| r.items.into_iter().next())
+            .map(|i| i.genres.iter().take(2).map(|g| tnorm(g)).collect())
+            .unwrap_or_default(),
+        None => vec![],
+    };
+    let mut top: Vec<(String, f64)> = profile.genre_scores().into_iter().filter(|(_, v)| *v > 0.1).collect();
+    top.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    pool.extend(top.into_iter().take(3).map(|t| t.0));
+    let mut seen_g = HashSet::new();
+    let genres: Vec<String> = pool.into_iter().filter(|g| !g.is_empty() && seen_g.insert(g.clone())).take(4).collect();
+
+    let fresh: Option<String> = {
+        let options: Vec<&String> = names
+            .iter()
+            .filter(|g| {
+                let n = tnorm(g);
+                profile.genre_score(&n) > -0.25 && profile.genre_evidence(&n) < 3.0
+            })
+            .collect();
+        options.choose(&mut rand::thread_rng()).map(|g| (*g).clone())
+    };
+
+    let by_genre = genres.iter().map(|g| songs(http, &s, DjQuery { genres: vec![raw(g)], limit: 40, ..Default::default() }));
+    let extra = songs(http, &s, DjQuery { genres: fresh.iter().cloned().collect(), limit: 25, ..Default::default() });
+    let fav = songs(http, &s, DjQuery { favourites_only: true, limit: 20, ..Default::default() });
+    let (lists, extra, fav) = tokio::join!(join_all(by_genre), extra, fav);
+    let mut all: Vec<jf::RawItem> = lists.into_iter().flatten().collect();
+    all.extend(extra);
+    all.extend(fav);
+
+    let have: HashSet<&String> = queue.iter().collect();
+    let cands: Vec<Cand> = distinct(cands_from(&s, &all, None)).into_iter().filter(|c| !have.contains(&c.key())).collect();
+    let fresh_n = fresh.as_deref().map(tnorm);
+    let scores: Vec<f64> = cands
+        .iter()
+        .map(|c| {
+            let explore = if fresh_n.as_ref().map(|f| c.genres.contains(f)).unwrap_or(false) { 1.0 } else { 0.5 };
+            profile.score(&c.key(), &c.track.artist, &c.genres, c.favourite, explore)
+        })
+        .collect();
+    let mut per_artist: HashMap<String, usize> = HashMap::new();
+    let mut out = Vec::new();
+    for i in weighted_order(&scores) {
+        let c = &cands[i];
+        let a = artists_of(&c.track.artist).first().cloned().unwrap_or_default();
+        if per_artist.get(&a).copied().unwrap_or(0) >= 2 {
+            continue;
+        }
+        *per_artist.entry(a.clone()).or_insert(0) += 1;
+        out.push(DjPick {
+            track: c.track.clone(),
+            tag: "radio".into(),
+            why: "radio".into(),
+            entities: c.genres.iter().take(2).map(|g| format!("g:{g}")).chain(std::iter::once(format!("a:{a}"))).collect(),
+            explore: false,
+            line: None,
+            genres: c.genres.clone(),
+        });
+        if out.len() >= limit {
+            break;
+        }
+    }
+    if out.is_empty() {
+        return Err("Nothing new to add to the radio right now.".into());
+    }
+    Ok(out)
+}
+
 pub async fn genre_chips(http: &Client) -> Vec<String> {
     let Ok(s) = jf::require_session() else { return vec![] };
     let names = genre_names(http, &s).await;

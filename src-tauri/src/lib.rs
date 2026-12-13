@@ -1040,6 +1040,7 @@ pub fn run() {
             commands::jellywave::dj_plan,
             commands::jellywave::dj_genre_chips,
             commands::jellywave::dj_moods,
+            commands::jellywave::radio_batch,
             commands::jellywave::dj_learn_mood,
             commands::player::player_snapshot,
             commands::player::spectrum_subscribe,
