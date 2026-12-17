@@ -26,6 +26,7 @@ pub struct AccountPull {
     pub genius: bool,
     pub dropped_needle: bool,
     pub listen_brainz: bool,
+    pub gemini: bool,
     pub last_fm: bool,
     pub spotify_sp_dc: Option<String>,
     pub yt_cookies: Option<String>,
@@ -96,6 +97,8 @@ fn entry(group: Option<&Value>, key: &str) -> Option<String> {
 
 pub struct Decoded {
     pub genius_token: Option<String>,
+    /// Gemini API key and the model name the phone uses, from the "lyric model" group.
+    pub gemini: Option<(String, Option<String>)>,
     pub dn: Option<(String, String, String, Option<String>, String)>, // url, user, password, token, role
     pub lb: Option<(String, String, String)>,                          // token, user, server
     pub lastfm_keys: Option<(String, String)>,
@@ -118,6 +121,10 @@ pub fn decode(json: &str) -> Option<Decoded> {
         .map(|t| (t, entry(d, "lw_lb_user").unwrap_or_default(), entry(d, "lw_lb_server").unwrap_or_default()));
     Some(Decoded {
         genius_token: entry(genius, "token"),
+        gemini: {
+            let g = p.and_then(|p| p.get("jw_lyric_model"));
+            entry(g, "gemini_key").map(|k| (k, entry(g, "gemini_model")))
+        },
         dn,
         lb,
         lastfm_keys: entry(d, "lw_apikey").zip(entry(d, "lw_apisecret")),

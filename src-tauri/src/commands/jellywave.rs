@@ -6,6 +6,7 @@ use crate::commands::state::AppState;
 use crate::integrations::jellywave::dropped_needle::{self as dn, DnAlbum, DnPlaylist, DnRequest, DnShelf, DnStatus};
 use crate::integrations::jellyfin as jf;
 use crate::integrations::jellywave::account_sync::{self, AccountPull};
+use crate::integrations::jellywave::gemini;
 use crate::integrations::jellywave::genius::{self, GeniusInfo};
 use crate::integrations::jellywave::leftovers::{self, Leftover};
 use crate::integrations::jellywave::listenbrainz::{self as lb, LbRec};
@@ -131,6 +132,10 @@ pub async fn jf_account_pull(state: State<'_, AppState>, password: String) -> Cm
         genius::save_token(&state.secure, &t);
         out.genius = true;
     }
+    if let Some((key, model)) = decoded.gemini {
+        gemini::save(&state.secure, &key, model.as_deref());
+        out.gemini = true;
+    }
     if let Some((url, user, pass, token, role)) = decoded.dn {
         dn::import(&state.secure, &url, &user, &pass, token, &role);
         out.dropped_needle = true;
@@ -245,6 +250,28 @@ pub async fn behind_load(
 ) -> CmdResult<Option<Behind>> {
     let q = behind::Query { title: &title, artist: &artist, item_id: item_id.as_deref(), duration_ms };
     Ok(behind::load(&state.http, &state.secure, &state.prefs, &q, force.unwrap_or(false)).await)
+}
+
+// ---- Lyric meaning (Gemini) ---------------------------------------------------------------------
+
+#[tauri::command]
+pub fn gemini_status(state: State<'_, AppState>) -> bool {
+    gemini::key(&state.secure).is_some()
+}
+
+#[tauri::command]
+pub fn gemini_set(state: State<'_, AppState>, key: String, model: Option<String>) {
+    if key.trim().is_empty() {
+        gemini::clear(&state.secure);
+    } else {
+        gemini::save(&state.secure, &key, model.as_deref());
+    }
+}
+
+/// What the lyrics mean, written by Gemini with the key restored from the phone. Errors come back as readable text.
+#[tauri::command]
+pub async fn lyric_meaning(state: State<'_, AppState>, title: String, artist: String, lyrics: String, extra: Option<String>) -> CmdResult<String> {
+    gemini::explain(&state.http, &state.secure, &title, &artist, &lyrics, extra.as_deref()).await
 }
 
 // ---- Taste engine -------------------------------------------------------------------------------

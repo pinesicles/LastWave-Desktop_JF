@@ -2,6 +2,7 @@
   import { connectStore } from '$src/state/connect.svelte';
   import { windowState } from '$src/app/window.svelte';
   import { ipcInvoke } from '$src/lib/ipc';
+  import { featuresStore } from '$src/state/features.svelte';
   import { servicesStore } from '$src/state/jellywaveServices.svelte';
   import Buttons from '$src/ui/components/Buttons.svelte';
   import { waveSmoothScroll } from '$src/ui/theme/smoothScroll';
@@ -61,6 +62,47 @@
 
   $effect(() => void servicesStore.refresh());
 
+  // "What the lyrics mean", written by Gemini with the key restored from the phone.
+  let meaning = $state<string | null>(null);
+  let meaningError = $state<string | null>(null);
+  let meaningLoading = $state(false);
+  const meaningCache = new Map<string, string>();
+
+  async function explain() {
+    const t = track;
+    if (!t) return;
+    const key = t.id;
+    const cached = meaningCache.get(key);
+    if (cached) { meaning = cached; meaningError = null; return; }
+    meaningLoading = true;
+    meaningError = null;
+    try {
+      let doc = featuresStore.lyricsByTrack[key];
+      if (!doc) {
+        await featuresStore.fetchLyricsForTrack(t, { silent: true });
+        doc = featuresStore.lyricsByTrack[key];
+      }
+      const text = (doc?.lines ?? []).map((l) => l.text).filter(Boolean).join('\n');
+      const extra = [data?.story?.text, ...(data?.annotations ?? []).map((a) => `"${a.fragment}": ${a.text}`)].filter(Boolean).join('\n');
+      const r = await ipcInvoke<string>('lyric_meaning', { title: t.title, artist: t.artist, lyrics: text, extra: extra || null }).catch((e) => {
+        meaningError = String(e);
+        return null;
+      });
+      if (track?.id !== key) return;
+      if (r) { meaning = r; meaningCache.set(key, r); }
+    } finally {
+      if (track?.id === key) meaningLoading = false;
+    }
+  }
+
+  $effect(() => {
+    void track?.id;
+    meaning = meaningCache.get(track?.id ?? '') ?? null;
+    meaningError = null;
+    meaningLoading = false;
+  });
+  $effect(() => void servicesStore.refreshGemini());
+
   const empty = $derived(!!data && !data.story && !data.credits.length && !data.album && !data.annotations.length);
 </script>
 
@@ -86,6 +128,19 @@
     {:else if loading && !data}
       <p class="text-[12.5px] text-[var(--lw-text-secondary)]">Looking this song up…</p>
     {:else if data}
+      {#if servicesStore.geminiReady}
+        <h3 class="mt-2 mb-1 text-[12px] font-semibold tracking-wide text-[var(--lw-text-secondary)] uppercase">What the lyrics mean</h3>
+        {#if meaning}
+          <p class="text-[13px] leading-[1.55] whitespace-pre-line">{meaning}</p>
+          <p class="mt-1 text-[11px] text-[var(--lw-text-secondary)]">Written by Gemini.</p>
+        {:else if meaningLoading}
+          <p class="text-[12.5px] text-[var(--lw-text-secondary)]">Reading the lyrics…</p>
+        {:else}
+          <Buttons variant="ghost" size="sm" onclick={() => void explain()}>Explain this song</Buttons>
+          {#if meaningError}<p class="mt-1 text-[12px] text-[var(--lw-text-secondary)]">{meaningError}</p>{/if}
+        {/if}
+      {/if}
+
       {#if data.story}
         <h3 class="mt-2 mb-1 text-[12px] font-semibold tracking-wide text-[var(--lw-text-secondary)] uppercase">The story</h3>
         <p class="text-[13px] leading-[1.55] whitespace-pre-line">{data.story.text}</p>

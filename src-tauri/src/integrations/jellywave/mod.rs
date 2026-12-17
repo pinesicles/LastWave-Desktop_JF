@@ -6,6 +6,7 @@ pub mod account_sync;
 pub mod behind;
 pub mod dj;
 pub mod dropped_needle;
+pub mod gemini;
 pub mod genius;
 pub mod leftovers;
 pub mod listenbrainz;

@@ -20,6 +20,7 @@ export interface DnRequest {
 export interface LbRec { title: string; artist: string; album?: string | null; coverUrl?: string | null }
 
 export interface AccountPull {
+  gemini?: boolean;
   outcome: 'none' | 'ok' | 'wrongPassword' | 'failed';
   genius: boolean;
   droppedNeedle: boolean;
@@ -85,6 +86,9 @@ class ServicesStore {
    * Restores connections saved by JellyWave on the phone (encrypted on the Jellyfin server with the account password).
    * Returns a one-line summary for the UI.
    */
+  geminiReady = $state(false);
+  async refreshGemini() { this.geminiReady = (await ipcInvoke<boolean>('gemini_status')) === true; }
+
   async restoreFromServer(password: string): Promise<string> {
     const r = await ipcInvoke<AccountPull>('jf_account_pull', { password });
     if (!r) return 'Could not reach the server.';
@@ -93,6 +97,7 @@ class ServicesStore {
     if (r.outcome !== 'ok') return 'Could not read the saved connections.';
     const got: string[] = [];
     if (r.genius) got.push('Genius');
+    if (r.gemini) { got.push('Gemini'); this.geminiReady = true; }
     if (r.droppedNeedle) got.push('DroppedNeedle');
     if (r.listenBrainz) got.push('ListenBrainz');
     if (r.lastFm) got.push('Last.fm');
